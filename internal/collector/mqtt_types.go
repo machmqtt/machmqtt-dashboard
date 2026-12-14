@@ -631,8 +631,10 @@ type MQTTMetrics struct {
 	// NATSServerVersionSupported is a 0/1 gauge: 1 when the connected NATS server
 	// meets the broker's minimum version. Startup refuses an older server, so 0
 	// means the broker reconnected to one (a mixed cluster mid-rollback) and keeps
-	// serving; a state chip, never a rate.
-	NATSServerVersionSupported int64 `json:"nats_server_version_supported"`
+	// serving; a state chip, never a rate. A pointer because brokers before
+	// v1.2.1 do not emit the family: nil is "not reported", which must never
+	// render as the 0 that means Unsupported.
+	NATSServerVersionSupported *int64 `json:"nats_server_version_supported,omitempty"`
 	// NATSStreamMaxConsumers is each JetStream stream's MaxConsumers as NATS
 	// reports it, keyed by stream. -1 and 0 both mean the stream sets no limit,
 	// which on NATS Server 2.15 and later means the server's 1000-consumer default.

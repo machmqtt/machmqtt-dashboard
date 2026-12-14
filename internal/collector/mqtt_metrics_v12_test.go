@@ -71,7 +71,6 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"StreamEnsureStalls", m.StreamEnsureStalls, 2022},
 		{"NATSConnected", m.NATSConnected, 1},
 		{"JetStreamDegraded", m.JetStreamDegraded, 1},
-		{"NATSServerVersionSupported", m.NATSServerVersionSupported, 1},
 		{"ConsumersAwaitingReattach", m.ConsumersAwaitingReattach, 2029},
 		{"ReattachSweepDurationMs", m.ReattachSweepDurationMs, 2036},
 		{"ConsumerDeletedUnderConsume", m.ConsumerDeletedUnderConsume, 1498},
@@ -159,6 +158,10 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		if tc.got != tc.want {
 			t.Errorf("%s = %d, want %d", tc.field, tc.got, tc.want)
 		}
+	}
+
+	if m.NATSServerVersionSupported == nil || *m.NATSServerVersionSupported != 1 {
+		t.Errorf("NATSServerVersionSupported = %v, want a pointer to 1", m.NATSServerVersionSupported)
 	}
 
 	if m.QoS2SyncPersistDurationSumSeconds != 0.5 {
@@ -357,6 +360,17 @@ func TestParseSparseBodyLeavesGroupsAbsent(t *testing.T) {
 		}
 	}
 
+	// A broker before v1.2.1 does not emit the version gauge: absent must stay
+	// nil, because 0 is the reported value that renders as Unsupported.
+	if m.NATSServerVersionSupported != nil {
+		t.Errorf("NATSServerVersionSupported = %d, want nil when the family is absent", *m.NATSServerVersionSupported)
+	}
+	// A reported 0 is a real value, not an absent one.
+	m = parsePrometheusMetrics("machmqtt_nats_server_version_supported 0\n")
+	if m.NATSServerVersionSupported == nil || *m.NATSServerVersionSupported != 0 {
+		t.Errorf("NATSServerVersionSupported = %v, want a pointer to 0", m.NATSServerVersionSupported)
+	}
+
 	// A license with no expiry: the broker omits expires_timestamp entirely, so
 	// HasExpiry must stay false and the timestamp must not be invented.
 	m = parsePrometheusMetrics("machmqtt_license_valid 1\nmachmqtt_license_status 1\n")
@@ -517,6 +531,14 @@ func walkForZeroFields(t *testing.T, v reflect.Value, path string) {
 		case reflect.Pointer:
 			if f.IsNil() {
 				t.Errorf("%s is nil — its family group was not parsed", name)
+				continue
+			}
+			// A pointer to a scalar is a gauge that older brokers omit, not a
+			// family group: what it points at must be non-zero like any scalar.
+			if f.Elem().Kind() != reflect.Struct {
+				if f.Elem().IsZero() {
+					t.Errorf("%s is zero — its family was not parsed", name)
+				}
 				continue
 			}
 			walkForZeroFields(t, f.Elem(), name)
@@ -727,7 +749,6 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 		{"StreamEnsureStalls", m.StreamEnsureStalls, 110},
 		{"NATSConnected", m.NATSConnected, 1},
 		{"JetStreamDegraded", m.JetStreamDegraded, 1},
-		{"NATSServerVersionSupported", m.NATSServerVersionSupported, 0},
 		{"ConsumersAwaitingReattach", m.ConsumersAwaitingReattach, 111},
 		{"ReattachSweepDurationMs", m.ReattachSweepDurationMs, 112},
 		{"SharedConsumerRecreated", m.SharedConsumerRecreated, 102},
@@ -742,6 +763,19 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 		if tc.got != tc.want {
 			t.Errorf("%s = %d, want %d", tc.field, tc.got, tc.want)
 		}
+	}
+
+	// The push path carries the gauge as JSON: a reported 0 must survive as 0
+	// (Unsupported), and the key a pre-v1.2.1 broker never sends must stay nil.
+	if m.NATSServerVersionSupported == nil || *m.NATSServerVersionSupported != 0 {
+		t.Errorf("NATSServerVersionSupported = %v, want a pointer to 0", m.NATSServerVersionSupported)
+	}
+	var old MQTTMetrics
+	if err := json.Unmarshal([]byte(`{"connections_active":3}`), &old); err != nil {
+		t.Fatalf("unmarshal a metrics body without the gauge: %v", err)
+	}
+	if old.NATSServerVersionSupported != nil {
+		t.Errorf("NATSServerVersionSupported = %d, want nil for a body without the key", *old.NATSServerVersionSupported)
 	}
 
 	// Auto-discovery is a holding pen, not a destination: once a key has a typed

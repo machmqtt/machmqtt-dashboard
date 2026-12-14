@@ -285,6 +285,30 @@ describe('MQTTBridgeDetailPage', () => {
     }
   })
 
+  it('shows an unknown NATS version gate, not Unsupported, for a broker that does not report it', async () => {
+    // Brokers before v1.2.1 never emit the gauge, and a mixed fleet must not
+    // paint every one of them amber.
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.includes('/metrics/mqtt')) return json({ points: [] })
+      if (url.endsWith('/diag')) return json(nats)
+      if (url.endsWith('/metrics')) return json({ connack_rejected_by_reason: {}, suback_rejected_by_reason: {}, disconnects_sent_by_reason: {}, uncurated: {}, uncurated_help: {} })
+      if (url.endsWith('/pool')) return json(pool)
+      if (url.endsWith('/license')) return json(license)
+      if (url.endsWith('/cluster')) return json(cluster)
+      if (url.endsWith('/readyz')) return json({})
+      return json({}, 404)
+    })
+
+    renderPage('viewer')
+    await screen.findByText('JetStream Account')
+    fireEvent.click(screen.getByRole('button', { name: 'Metrics' }))
+    const value = (await screen.findByText('NATS Server Version')).nextElementSibling
+    expect(value).toHaveTextContent('—')
+    expect(value?.className).not.toMatch(/amber/)
+    expect(screen.queryByText('Unsupported')).not.toBeInTheDocument()
+  })
+
   it('renders the four v1.2 tag-tip counters under their own labels', async () => {
     // One table drives both the payload and the assertions, with four DISTINCT
     // values, and each value is looked up inside its own row's container: a
