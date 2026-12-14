@@ -6,7 +6,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **NATS limit metrics from MachMQTT v1.2.1.** The bridge detail page shows whether
+  the connected NATS server meets the broker's minimum version (an amber
+  *Unsupported* chip when it does not: the broker keeps serving) and each
+  JetStream stream's consumer limit, with an unset limit shown as *unset* and
+  MaxInt32 as *unlimited*.
+
 ### Security
+- **go-jose v4.1.9**, closing three reachable advisories `govulncheck` reported
+  against v4.1.4: GO-2026-6813 and GO-2026-6812 (fixed in 4.1.5) and GO-2026-6810
+  (fixed in 4.1.6). `govulncheck` v1.11.0 now reports no vulnerabilities for the
+  default build and for `enterprise_integration`.
+- **Built with Go 1.27.5**, with the Docker builder image pinned to the same
+  release by digest, and `golangci-lint` v2.16.0 and `govulncheck` v1.11.0 in
+  `scripts/verify.sh` and CI. Building from source with `GOTOOLCHAIN=local` now
+  needs Go 1.27.5 or newer. Dependencies are updated, among them nats.go 1.56,
+  nats-server 2.15.3 (the version the broker is tested against), modernc.org/sqlite
+  1.64, golang-jwt 5.4, x/crypto 0.61 and go-ldap 3.4.15.
 - **Built with Go 1.26.10**, closing eleven reachable standard-library advisories
   that `govulncheck` reported against 1.26.6: GO-2026-6809 (`crypto/x509` now
   refuses known compromised intermediate certificates; `govulncheck` traces it
