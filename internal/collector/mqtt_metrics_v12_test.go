@@ -71,6 +71,7 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"StreamEnsureStalls", m.StreamEnsureStalls, 2022},
 		{"NATSConnected", m.NATSConnected, 1},
 		{"JetStreamDegraded", m.JetStreamDegraded, 1},
+		{"NATSServerVersionSupported", m.NATSServerVersionSupported, 1},
 		{"ConsumersAwaitingReattach", m.ConsumersAwaitingReattach, 2029},
 		{"ReattachSweepDurationMs", m.ReattachSweepDurationMs, 2036},
 		{"ConsumerDeletedUnderConsume", m.ConsumerDeletedUnderConsume, 1498},
@@ -183,6 +184,8 @@ func TestParseV12FixtureReasonMaps(t *testing.T) {
 		{"ConnackRejectedByReason", m.ConnackRejectedByReason, map[string]int64{"0x81": 31, "0x88": 32, "0x8C": 33}},
 		{"SubackRejectedByReason", m.SubackRejectedByReason, map[string]int64{"0x87": 41, "0x8F": 42, "0xA2": 43}},
 		{"DisconnectsSentByReason", m.DisconnectsSentByReason, map[string]int64{"0x82": 51, "0x8E": 52, "0x93": 53}},
+		// -1 is the broker's "no limit" and must survive parsing as -1.
+		{"NATSStreamMaxConsumers", m.NATSStreamMaxConsumers, map[string]int64{"int_msgs": 2071, "int_pubrel": -1}},
 	}
 	for _, tc := range tests {
 		if !reflect.DeepEqual(tc.got, tc.want) {
@@ -662,6 +665,8 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 			"stream_ensure_stalls": 110,
 			"nats_connected": 1,
 			"jetstream_degraded": 1,
+			"nats_server_version_supported": 0,
+			"nats_stream_max_consumers": {"int_msgs": 2147483647, "int_pubrel": -1},
 			"consumers_awaiting_reattach": 111,
 			"reattach_sweep_duration_ms": 112,
 			"shared_consumer_recreated": 102,
@@ -722,6 +727,7 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 		{"StreamEnsureStalls", m.StreamEnsureStalls, 110},
 		{"NATSConnected", m.NATSConnected, 1},
 		{"JetStreamDegraded", m.JetStreamDegraded, 1},
+		{"NATSServerVersionSupported", m.NATSServerVersionSupported, 0},
 		{"ConsumersAwaitingReattach", m.ConsumersAwaitingReattach, 111},
 		{"ReattachSweepDurationMs", m.ReattachSweepDurationMs, 112},
 		{"SharedConsumerRecreated", m.SharedConsumerRecreated, 102},
@@ -746,6 +752,7 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 		"subscribe_consumer_failures", "subscribe_consumer_retries", "jetstream_api_errors",
 		"jetstream_api_requests", "jetstream_health_probe_failures", "stream_ensure_retries",
 		"stream_ensure_stalls", "nats_connected", "jetstream_degraded",
+		"nats_server_version_supported", "nats_stream_max_consumers",
 		"consumers_awaiting_reattach", "reattach_sweep_duration_ms",
 	} {
 		if value, ok := m.Uncurated[key]; ok {
@@ -760,6 +767,9 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 	}
 	if want := (map[string]int64{"0x87": 41, "0xA2": 43}); !reflect.DeepEqual(m.SubackRejectedByReason, want) {
 		t.Errorf("SubackRejectedByReason = %v, want %v", m.SubackRejectedByReason, want)
+	}
+	if want := (map[string]int64{"int_msgs": 2147483647, "int_pubrel": -1}); !reflect.DeepEqual(m.NATSStreamMaxConsumers, want) {
+		t.Errorf("NATSStreamMaxConsumers = %v, want %v", m.NATSStreamMaxConsumers, want)
 	}
 
 	if m.License == nil {
@@ -924,6 +934,7 @@ func TestParsePrometheusUnknownLabelValueCaptured(t *testing.T) {
 		"machmqtt_pool_slot_buffered_bytes":         true, // slot= is the identity of a pool slot
 		"machmqtt_pool_slot_in_msgs_total":          true,
 		"machmqtt_pool_slot_out_msgs_total":         true,
+		"machmqtt_nats_stream_max_consumers":        true, // stream= is the stream's name, keyed into a map
 	}
 	accumulated := map[string]func(*MQTTMetrics) int64{
 		"machmqtt_auth_failure_total":           func(m *MQTTMetrics) int64 { return m.AuthFailure },

@@ -47,6 +47,7 @@ const metrics = new Proxy({
   connack_rejected_by_reason: { '0x88': 2 },
   suback_rejected_by_reason: { '0x87': 1 },
   disconnects_sent_by_reason: { '0x93': 1 },
+  nats_stream_max_consumers: { int_msgs: 2147483647, int_pubrel: -1, int_dlq: 0, int_qos2in: 5000 },
   instance_id: 'i1',
   uncurated: { 'new_metric{label="x"}': 4 },
   uncurated_help: { new_metric: 'A newly observed metric' },
@@ -249,6 +250,39 @@ describe('MQTTBridgeDetailPage', () => {
     expect(await screen.findByText('Unavailable')).toBeInTheDocument()
     expect(screen.getByText('JetStream Flips')).toBeInTheDocument()
     expect(screen.getByText('Dropped: Worker Abort')).toBeInTheDocument()
+  })
+
+  it('renders the NATS version gate and each stream consumer limit', async () => {
+    // Plain object so the unsupported arm (0) is not turned into 1 by the rich
+    // Proxy, and one stream per rendering rule: MaxInt32, a real limit, -1 and 0
+    // (both unset). A missing gauge must read as unknown, not as unsupported.
+    const unsupportedMetrics = {
+      nats_server_version_supported: 0,
+      nats_stream_max_consumers: { int_msgs: 2147483647, int_pubrel: -1, int_dlq: 0, int_qos2in: 5000 },
+      connack_rejected_by_reason: {}, suback_rejected_by_reason: {}, disconnects_sent_by_reason: {},
+      uncurated: {}, uncurated_help: {},
+    }
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.includes('/metrics/mqtt')) return json({ points: [] })
+      if (url.endsWith('/diag')) return json(nats)
+      if (url.endsWith('/metrics')) return json(unsupportedMetrics)
+      if (url.endsWith('/pool')) return json(pool)
+      if (url.endsWith('/license')) return json(license)
+      if (url.endsWith('/cluster')) return json(cluster)
+      if (url.endsWith('/readyz')) return json({})
+      return json({}, 404)
+    })
+
+    renderPage('viewer')
+    await screen.findByText('JetStream Account')
+    fireEvent.click(screen.getByRole('button', { name: 'Metrics' }))
+    const chip = (await screen.findByText('Unsupported')).closest('div')
+    expect(chip?.className).toMatch(/amber/)
+    // The row is the label's parent: the limit is its sibling, not inside the label.
+    for (const [stream, shown] of [['int_msgs', 'unlimited'], ['int_pubrel', 'unset'], ['int_dlq', 'unset'], ['int_qos2in', '5.0K']]) {
+      expect(screen.getByText(stream).parentElement).toHaveTextContent(shown)
+    }
   })
 
   it('renders the four v1.2 tag-tip counters under their own labels', async () => {

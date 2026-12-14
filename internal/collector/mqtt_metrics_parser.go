@@ -409,6 +409,15 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		case name == "machmqtt_jetstream_available":
 			// LIVE 0/1 gauge (state), unlike the _transitions counter below.
 			m.JetStreamAvailable = parseInt(value)
+		case name == "machmqtt_nats_server_version_supported":
+			m.NATSServerVersionSupported = parseInt(value)
+		case name == "machmqtt_nats_stream_max_consumers":
+			if stream := extractLabel(line, "stream"); stream != "" {
+				if m.NATSStreamMaxConsumers == nil {
+					m.NATSStreamMaxConsumers = map[string]int64{}
+				}
+				m.NATSStreamMaxConsumers[stream] = parseInt(value)
+			}
 		case name == "machmqtt_jetstream_transitions_total":
 			m.JetStreamTransitions = parseInt(value)
 		case name == "machmqtt_will_stale_clear_total":
