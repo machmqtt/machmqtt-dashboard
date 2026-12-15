@@ -95,7 +95,7 @@ count() {
 }
 killed=$(count Killed); lived=$(count Lived); uncovered=$(count 'Not covered'); timed_out=$(count 'Timed out')
 tested=$((killed + lived + timed_out))
-echo "mutation counts: killed=$killed lived=$lived timed_out=$timed_out not_covered=$uncovered tested=$tested"
+echo "mutation counts: killed=$killed lived=$lived timed_out=$timed_out not_covered=$uncovered tested=$tested${GREMLINS_TIMEOUT_COEFFICIENT:+ timeout_coefficient=$GREMLINS_TIMEOUT_COEFFICIENT}"
 if (( tested == 0 )); then
   echo "error: gremlins ran no mutants against baseline $baseline_ref" >&2
   echo "       ($uncovered were reported NOT COVERED). A 0% score is not a pass." >&2
@@ -104,9 +104,12 @@ fi
 # A mutant that hangs the tests (i++ becoming i-- in a loop) was detected: the
 # suite did not pass on it. Counting it as a survivor would fail a correct,
 # fully asserting test on any ordinary loop. But a slow box can also time out
-# real survivors, so timeouts are capped instead of trusted without limit.
-if (( timed_out * 100 > max_timed_out_pct * tested )); then
-  echo "error: $timed_out of $tested mutants TIMED OUT, above ${max_timed_out_pct}%: a loaded box could be hiding survivors. Re-run on a quiet one." >&2
+# real survivors, so timeouts are capped instead of trusted without limit: at
+# 10% of tested, but never below one, since a small diff with a single loop would
+# otherwise fail on its own i++ mutant (1 of 3 is 33%). The price is that one
+# load-induced timeout on a tiny diff can hide one survivor.
+if (( timed_out > 1 && timed_out * 100 > max_timed_out_pct * tested )); then
+  echo "error: $timed_out of $tested mutants TIMED OUT: more than the cap allows (the larger of 1 and ${max_timed_out_pct}% of tested)." >&2
   exit 1
 fi
 if (( (killed + timed_out) * 100 < min_efficacy * tested )); then

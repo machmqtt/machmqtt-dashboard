@@ -70,7 +70,7 @@ case_() {
 }
 
 # The control first: without it, the refusals below could all be the toy failing to build.
-case_ 'tests that assert every branch pass' 0 'mutation counts: killed=[1-9]' "$branch" "$asserting"
+case_ 'tests that assert every branch pass' 0 'mutation counts: killed=[1-9].* timeout_coefficient=100' "$branch" "$asserting"
 case_ 'tests that ignore the result are refused' 1 'mutants survived' "$branch" "$ignoring"
 case_ 'a function no test reaches is refused' 1 'NOT COVERED by any test' "$branch"$'\nfunc Unreached(x int) int {\n\tif x > 0 {\n\t\treturn 1\n\t}\n\treturn 2\n}\n' "$asserting"
 case_ 'a change with nothing to mutate is refused' 1 "printed no 'Killed' count" $'\nfunc Noop() {}\n' ''
@@ -83,8 +83,12 @@ case_ 'a change with nothing to mutate is refused' 1 "printed no 'Killed' count"
 # correct test on an ordinary loop fails because i++ became i--.
 gremlins_prints 'Killed: 8, Lived: 1, Not covered: 0' 'Timed out: 1, Not viable: 0, Skipped: 0'
 case_ 'a timeout counts as detected: 8 killed, 1 survivor, 1 timed out passes' 0 'killed=8 lived=1 timed_out=1' "$branch" "$asserting" stub
+# A small diff with one loop: its i++ mutant is the only timeout, 1 of 3 is 33%,
+# and a fully asserting test must still pass.
+gremlins_prints 'Killed: 2, Lived: 0, Not covered: 0' 'Timed out: 1, Not viable: 0, Skipped: 0'
+case_ 'one timeout on a three-mutant diff passes' 0 'killed=2 lived=0 timed_out=1' "$branch" "$asserting" stub
 gremlins_prints 'Killed: 7, Lived: 1, Not covered: 0' 'Timed out: 2, Not viable: 0, Skipped: 0'
-case_ 'two timeouts in ten is over the cap' 1 'TIMED OUT' "$branch" "$asserting" stub
+case_ 'two timeouts in ten is over the cap' 1 'more than the cap allows' "$branch" "$asserting" stub
 gremlins_prints 'Killed: 0, Lived: 0, Not covered: 0' 'Timed out: 0, Not viable: 0, Skipped: 0'
 case_ 'a run that tested zero mutants is refused' 1 'ran no mutants' "$branch" "$asserting" stub
 gremlins_prints 'Killed: 3, Lived: 0, Not covered: 0'
