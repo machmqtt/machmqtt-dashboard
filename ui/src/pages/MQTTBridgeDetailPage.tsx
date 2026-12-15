@@ -534,6 +534,22 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
             value={fmtNum(data.msgs_redelivery_suppressed)}
             hint="AckWait redeliveries withheld because the message was still in flight on the same live connection — the spec forbids resending there. Counter; a rising rate just means slow ackers, not loss."
           />
+          <DI
+            label="Dropped Before CONNACK"
+            value={fmtNum(data.msgs_dropped_before_connack)}
+            hint="QoS 0 messages that reached a subscription restored on session resume before its CONNACK was written and were dropped, because nothing may precede the CONNACK. Counter; expected to be small, a sustained rate means resuming clients race a busy topic."
+          />
+          <DI
+            label="Redelivery Foreign Packet ID"
+            value={fmtNum(data.msgs_redelivery_foreign_packet_id)}
+            valueClass={(data.msgs_redelivery_foreign_packet_id ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            hint="Redeliveries deferred because the message's original packet ID is owned by another in-flight message. Expected to be zero: any non-zero value means the broker's packet ID allocator let two messages claim one ID."
+          />
+          <DI
+            label="Downgraded By QoS Cap"
+            value={fmtNum(data.msgs_downgraded_by_qos_cap)}
+            hint="QoS 1/2 messages delivered at QoS 0 because a QoS cap (a lowered max_qos or a licence QoS lapse) lowered the subscription's granted QoS on session resume. Non-zero means the cap is costing subscribers delivery guarantees."
+          />
         </Grid>
       </Section>
       <Section title="Server Messages (Broker ↔ NATS)">

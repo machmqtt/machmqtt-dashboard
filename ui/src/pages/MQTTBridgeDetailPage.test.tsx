@@ -348,6 +348,47 @@ describe('MQTTBridgeDetailPage', () => {
     }
   })
 
+  it.each([
+    ['non-zero', 7, /amber/],
+    ['zero', 0, /^(?!.*amber)/],
+  ])('renders the v1.2.1 delivery counters, foreign packet ID %s', async (_arm, foreign, foreignClass) => {
+    // Distinct values per row, each looked up inside its own row so a swapped
+    // binding fails. Only the foreign-packet-ID counter is an anomaly (expected
+    // zero), so only it carries the warning colour, and only when non-zero.
+    const rows: Array<[string, string, number]> = [
+      ['msgs_dropped_before_connack', 'Dropped Before CONNACK', 113],
+      ['msgs_redelivery_foreign_packet_id', 'Redelivery Foreign Packet ID', foreign],
+      ['msgs_downgraded_by_qos_cap', 'Downgraded By QoS Cap', 337],
+    ]
+    const deliveryMetrics = {
+      ...Object.fromEntries(rows.map(([key, , value]) => [key, value])),
+      connack_rejected_by_reason: {}, suback_rejected_by_reason: {}, disconnects_sent_by_reason: {},
+      uncurated: {}, uncurated_help: {},
+    }
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.includes('/metrics/mqtt')) return json({ points: [] })
+      if (url.endsWith('/diag')) return json(nats)
+      if (url.endsWith('/metrics')) return json(deliveryMetrics)
+      if (url.endsWith('/pool')) return json(pool)
+      if (url.endsWith('/license')) return json(license)
+      if (url.endsWith('/cluster')) return json(cluster)
+      if (url.endsWith('/readyz')) return json({})
+      return json({}, 404)
+    })
+
+    renderPage('viewer')
+    await screen.findByText('JetStream Account')
+    fireEvent.click(screen.getByRole('button', { name: 'Metrics' }))
+    for (const [, label, value] of rows) {
+      const row = (await screen.findByText(label)).parentElement!
+      const shown = within(row).getByText(String(value))
+      expect(shown).toBeInTheDocument()
+      const warns = label === 'Redelivery Foreign Packet ID'
+      expect(shown.className).toMatch(warns ? foreignClass : /^(?!.*amber)/)
+    }
+  })
+
   it('renders sparse but valid provider payloads using safe defaults', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)

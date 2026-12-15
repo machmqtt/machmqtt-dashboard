@@ -140,6 +140,21 @@ type MQTTMetrics struct {
 	// from the wire because the message was still in flight on the same live
 	// connection ([MQTT-4.4.0-1]'s MUST-NOT half). Counter: render as a rate.
 	MsgsRedeliverySuppressed int64 `json:"msgs_redelivery_suppressed"`
+	// MsgsDroppedBeforeConnack counts QoS 0 messages that reached a subscription
+	// restored on session resume before its CONNACK was written and were dropped,
+	// because nothing may precede the CONNACK ([MQTT-3.2.0-1]). Counter; expected
+	// to be small.
+	MsgsDroppedBeforeConnack int64 `json:"msgs_dropped_before_connack"`
+	// MsgsRedeliveryForeignPacketID counts redeliveries deferred because the
+	// message's original packet ID is owned by another in-flight message. Counter
+	// and an anomaly: expected to be zero, so any non-zero value is a defect in
+	// the broker's packet ID allocation.
+	MsgsRedeliveryForeignPacketID int64 `json:"msgs_redelivery_foreign_packet_id"`
+	// MsgsDowngradedByQoSCap counts QoS 1/2 messages delivered at QoS 0 because a
+	// QoS cap lowered the subscription's granted QoS on session resume
+	// ([MQTT-3.8.4-8]). Counter; non-zero means the cap is costing subscribers
+	// delivery guarantees.
+	MsgsDowngradedByQoSCap int64 `json:"msgs_downgraded_by_qos_cap"`
 	// RetainedDeliveryTruncated counts SUBSCRIBE filters whose retained matches
 	// exceeded the per-subscribe cap — the subscriber received only the cap's
 	// worth. Counter; any sustained rise means clients are silently missing
