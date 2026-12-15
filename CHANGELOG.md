@@ -7,13 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Security
-- **Built with Go 1.26.10**, closing eleven reachable standard-library advisories
-  that `govulncheck` reported against 1.26.6: GO-2026-6809 (`crypto/x509` now
+- **Built with Go 1.26.12**, closing seventeen reachable standard-library advisories
+  that `govulncheck` reported against 1.26.6. Eleven are fixed by 1.26.10: GO-2026-6809 (`crypto/x509` now
   refuses known compromised intermediate certificates; `govulncheck` traces it
   through the LDAP provider's StartTLS), and ten fixed in 1.26.9 across
   `net/http` (HTTP/2 server crash, memory and CPU exhaustion, HTTP/1 connection
   desynchronization, unbounded `Range` parsing), `net/textproto` and `crypto/tls`.
-  Building from source with `GOTOOLCHAIN=local` now needs Go 1.26.10 or newer.
+  The other six, fixed by 1.26.12, are GO-2026-7052, GO-2026-7051, GO-2026-7049,
+  GO-2026-7037 and GO-2026-6859 in `net/http`, and GO-2026-7039 in
+  `mime/multipart`; `govulncheck` traced them through the server start-up and the
+  OIDC callback. Building from source with `GOTOOLCHAIN=local` now needs Go
+  1.26.12 or newer.
 - **Every GitHub Actions dependency is pinned to an immutable commit SHA.** The
   CI and release workflows referenced floating tags such as `@v7` and `@v0`, so a
   moved or compromised tag would have run unreviewed code in the build — in the
