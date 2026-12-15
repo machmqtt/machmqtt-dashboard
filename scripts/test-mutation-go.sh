@@ -66,15 +66,6 @@ mkdir -p "$report_dir"
 mutation_log="$work_dir/gremlins.out"
 (
   cd "$work_dir"
-  # GOMAXPROCS bounds each mutant's test run. Gremlins' own --test-cpu is not
-  # used: v0.6.0 passes it to `go test` as the single argument "-cpu 2", which
-  # go rejects with exit 1, and exit 1 is how gremlins recognises a KILLED
-  # mutant. Every mutant was therefore reported killed, whatever the tests
-  # asserted, and this gate reported 100% efficacy for a test that asserts nothing.
-  # GREMLINS_TIMEOUT_COEFFICIENT widens how long a mutant's tests may run before
-  # they count as timed out. Unset keeps gremlins' own default; a selftest raises
-  # it so a busy box cannot turn an ordinary mutant into a timeout.
-
   # Gremlins runs `git diff` itself, inheriting this environment. GIT_DIFF_OPTS
   # (-u3) and command-scope config (GIT_CONFIG_COUNT/GIT_CONFIG_PARAMETERS, what
   # `git -c` passes down) both override the repo-local settings and bring merged
@@ -83,6 +74,15 @@ mutation_log="$work_dir/gremlins.out"
   # the diff does not hang on git's precedence rules.
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   unset GIT_DIFF_OPTS GIT_EXTERNAL_DIFF GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+
+  # GOMAXPROCS bounds each mutant's test run. Gremlins' own --test-cpu is not
+  # used: v0.6.0 passes it to `go test` as the single argument "-cpu 2", which
+  # go rejects with exit 1, and exit 1 is how gremlins recognises a KILLED
+  # mutant. Every mutant was therefore reported killed, whatever the tests
+  # asserted, and this gate reported 100% efficacy for a test that asserts nothing.
+  # GREMLINS_TIMEOUT_COEFFICIENT widens how long a mutant's tests may run before
+  # they count as timed out. Unset keeps gremlins' own default; a selftest raises
+  # it so a busy box cannot turn an ordinary mutant into a timeout.
   GOMAXPROCS=2 "$go_command" run github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0 unleash \
     --diff HEAD \
     --output "$report_dir/gremlins.json" \
