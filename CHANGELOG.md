@@ -24,13 +24,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   needs Go 1.27.5 or newer. Dependencies are updated, among them nats.go 1.56,
   nats-server 2.15.3 (the version the broker is tested against), modernc.org/sqlite
   1.64, golang-jwt 5.4, x/crypto 0.61 and go-ldap 3.4.15.
-- **Built with Go 1.26.10**, closing eleven reachable standard-library advisories
-  that `govulncheck` reported against 1.26.6: GO-2026-6809 (`crypto/x509` now
-  refuses known compromised intermediate certificates; `govulncheck` traces it
-  through the LDAP provider's StartTLS), and ten fixed in 1.26.9 across
+- **Reachable standard-library advisories closed.** `govulncheck` reported
+  seventeen against Go 1.26.6 that the 1.27.5 toolchain fixes: GO-2026-6809
+  (`crypto/x509` now refuses known compromised intermediate certificates;
+  `govulncheck` traces it through the LDAP provider's StartTLS); ten across
   `net/http` (HTTP/2 server crash, memory and CPU exhaustion, HTTP/1 connection
-  desynchronization, unbounded `Range` parsing), `net/textproto` and `crypto/tls`.
-  Building from source with `GOTOOLCHAIN=local` now needs Go 1.26.10 or newer.
+  desynchronization, unbounded `Range` parsing), `net/textproto` and `crypto/tls`;
+  and GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7037 and GO-2026-6859 in
+  `net/http` plus GO-2026-7039 in `mime/multipart`, traced through server
+  start-up and the OIDC callback.
 - **Every GitHub Actions dependency is pinned to an immutable commit SHA.** The
   CI and release workflows referenced floating tags such as `@v7` and `@v0`, so a
   moved or compromised tag would have run unreviewed code in the build — in the
