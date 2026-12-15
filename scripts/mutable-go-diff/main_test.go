@@ -239,3 +239,45 @@ func TestMutableChange_UntrackedFile(t *testing.T) {
 		t.Fatalf("an untracked source file: mutable=%v err=%v, want true", got, err)
 	}
 }
+
+// git quotes a path with a space unless asked for -z, and the quoted name then
+// names no file: both the untracked scan and the diff scan must survive one.
+func TestMutableChange_PathWithASpace(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@invalid", "-c", "user.name=t"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "internal"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spaced := filepath.Join(dir, "internal", "a b.go")
+	if err := os.WriteFile(spaced, []byte("package p\n\nvar X = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("init", "-q")
+	run("add", "-A")
+	run("commit", "-qm", "baseline")
+	t.Chdir(dir)
+	if err := os.WriteFile(spaced, []byte("package p\n\nvar X = 2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := mutableChange("HEAD", []string{"internal"}); err != nil || !got {
+		t.Fatalf("a code change in a spaced path: mutable=%v err=%v, want true", got, err)
+	}
+	if err := os.WriteFile(spaced, []byte("package p\n\n// note\nvar X = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := mutableChange("HEAD", []string{"internal"}); err != nil || got {
+		t.Fatalf("a comment in a spaced path: mutable=%v err=%v, want false", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "internal", "c d.go"), []byte("package p\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := mutableChange("HEAD", []string{"internal"}); err != nil || !got {
+		t.Fatalf("an untracked spaced file: mutable=%v err=%v, want true", got, err)
+	}
+}

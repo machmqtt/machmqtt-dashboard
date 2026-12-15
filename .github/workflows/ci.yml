@@ -145,7 +145,9 @@ jobs:
         if: steps.scope.outputs.go == 'true'
         env:
           GREMLINS_DIFF: origin/${{ github.base_ref }}
-        run: make test-mutation-go
+        run: |
+          bash scripts/selftest-mutation-gate.sh
+          make test-mutation-go
       - name: Frontend mutation gate
         if: steps.scope.outputs.ui == 'true'
         run: make test-mutation-ui

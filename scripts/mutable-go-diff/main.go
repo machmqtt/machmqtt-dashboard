@@ -50,36 +50,47 @@ func git(args ...string) ([]byte, error) {
 	return out, nil
 }
 
+func nulFields(out []byte) []string {
+	var fields []string
+	for _, f := range strings.Split(string(out), "\x00") {
+		if f != "" {
+			fields = append(fields, f)
+		}
+	}
+	return fields
+}
+
 // mutableChange reports whether any non-test .go file differs from baseline in
 // code. Added and deleted files always count: gremlins mutates a new file's
 // lines, and a deleted one changes what the tests cover.
 func mutableChange(baseline string, paths []string) (bool, error) {
 	// --no-renames turns a rename into a delete plus an add, so a moved file is
 	// never compared against its old self and mistaken for comment-only.
-	args := append([]string{"diff", "--name-status", "--no-renames", baseline, "--"}, paths...)
+	// -z everywhere: without it git quotes a path containing a space or
+	// non-ASCII byte, and the quoted name is then read as a file that does not exist.
+	args := append([]string{"diff", "-z", "--name-status", "--no-renames", baseline, "--"}, paths...)
 	names, err := git(append(args, ":(exclude)*_test.go")...)
 	if err != nil {
 		return false, err
 	}
 	// `git diff` cannot see a file that is not yet tracked, but the mutation run
 	// copies the working tree and mutates it all the same.
-	untracked, err := git(append([]string{"ls-files", "--others", "--exclude-standard", "--"}, paths...)...)
+	untracked, err := git(append([]string{"ls-files", "-z", "--others", "--exclude-standard", "--"}, paths...)...)
 	if err != nil {
 		return false, err
 	}
-	for _, path := range strings.Fields(string(untracked)) {
+	for _, path := range nulFields(untracked) {
 		if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
 			return true, nil
 		}
 	}
-	for _, line := range strings.Split(strings.TrimSpace(string(names)), "\n") {
-		if line == "" {
-			continue
-		}
-		status, path, ok := strings.Cut(line, "\t")
-		if !ok {
-			return false, fmt.Errorf("unparseable name-status line %q", line)
-		}
+	// name-status -z is status NUL path NUL, repeated.
+	fields := nulFields(names)
+	if len(fields)%2 != 0 {
+		return false, fmt.Errorf("unparseable name-status output: %d fields", len(fields))
+	}
+	for i := 0; i < len(fields); i += 2 {
+		status, path := fields[i], fields[i+1]
 		if !strings.HasSuffix(path, ".go") {
 			continue
 		}

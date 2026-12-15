@@ -77,15 +77,28 @@ mutation_log="$work_dir/gremlins.out"
 # is the share of mutants a test reaches at all.
 min_efficacy=90
 min_mutant_coverage=95
-read -r killed lived uncovered < <(awk -F'[:,]' '/^Killed: /{ k = $2; l = $4; u = $6 } END { print k + 0, l + 0, u + 0 }' "$mutation_log")
-tested=$((killed + lived))
+# Read each count by its label, and refuse a log that lacks one: a gremlins
+# release that renames a line must break this gate, not read as zero.
+count() {
+  local value
+  value="$(grep -oE "$1: [0-9]+" "$mutation_log" | tail -n1 | grep -oE '[0-9]+$')" || true
+  if [[ -z "$value" ]]; then
+    echo "error: gremlins printed no '$1' count; its output format changed and this gate cannot judge the run" >&2
+    exit 1
+  fi
+  echo "$value"
+}
+killed=$(count Killed); lived=$(count Lived); uncovered=$(count 'Not covered'); timed_out=$(count 'Timed out')
+# A mutant whose tests hang is a mutant they did not catch cleanly, so it
+# counts against efficacy instead of vanishing from the denominator.
+tested=$((killed + lived + timed_out))
 if (( tested == 0 )); then
   echo "error: gremlins ran no mutants against baseline $baseline_ref" >&2
   echo "       ($uncovered were reported NOT COVERED). A 0% score is not a pass." >&2
   exit 1
 fi
 if (( killed * 100 < min_efficacy * tested )); then
-  echo "error: $lived of $tested mutants survived: efficacy is below ${min_efficacy}%. A test must fail when its mutant is introduced." >&2
+  echo "error: $lived survived and $timed_out timed out of $tested mutants: efficacy is below ${min_efficacy}%. A test must fail when its mutant is introduced." >&2
   exit 1
 fi
 if (( tested * 100 < min_mutant_coverage * (tested + uncovered) )); then
