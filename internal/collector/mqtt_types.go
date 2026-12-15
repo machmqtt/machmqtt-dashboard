@@ -150,11 +150,6 @@ type MQTTMetrics struct {
 	// and an anomaly: expected to be zero, so any non-zero value is a defect in
 	// the broker's packet ID allocation.
 	MsgsRedeliveryForeignPacketID int64 `json:"msgs_redelivery_foreign_packet_id"`
-	// MsgsDowngradedByQoSCap counts QoS 1/2 messages delivered at QoS 0 because a
-	// QoS cap lowered the subscription's granted QoS on session resume
-	// ([MQTT-3.8.4-8]). Counter; non-zero means the cap is costing subscribers
-	// delivery guarantees.
-	MsgsDowngradedByQoSCap int64 `json:"msgs_downgraded_by_qos_cap"`
 	// RetainedDeliveryTruncated counts SUBSCRIBE filters whose retained matches
 	// exceeded the per-subscribe cap — the subscriber received only the cap's
 	// worth. Counter; any sustained rise means clients are silently missing

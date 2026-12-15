@@ -180,9 +180,6 @@ machmqtt_client_messages_dropped_before_connack_total 30023
 # HELP machmqtt_client_messages_redelivery_foreign_packet_id_total Redeliveries of a JetStream message whose original MQTT packet ID is currently owned by a different in-flight message, deferred to the next AckWait instead of being sent under a new packet ID (MQTT 5.0 requires the original packet ID on resend). Expected to be zero; a non-zero rate means the packet ID allocator and the resume reservations let two messages claim one ID.
 # TYPE machmqtt_client_messages_redelivery_foreign_packet_id_total counter
 machmqtt_client_messages_redelivery_foreign_packet_id_total 30024
-# HELP machmqtt_client_messages_downgraded_by_qos_cap_total Messages published at QoS 1/2 that were delivered at QoS 0 because a QoS cap (a lowered mqtt.max_qos or a licence QoS lapse) lowered the subscription's SUBACK grant on session resume. Each is delivered at most once and acked at send, including messages queued while the grant was higher. Non-zero means the cap is costing subscribers delivery guarantees.
-# TYPE machmqtt_client_messages_downgraded_by_qos_cap_total counter
-machmqtt_client_messages_downgraded_by_qos_cap_total 30025
 # HELP machmqtt_retained_delivery_truncated_total SUBSCRIBE filters whose retained matches exceeded the per-subscribe cap, so only the cap's worth was delivered. Non-zero means some subscribers hold an incomplete retained view; the protocol offers no way to tell them.
 # TYPE machmqtt_retained_delivery_truncated_total counter
 machmqtt_retained_delivery_truncated_total 30017

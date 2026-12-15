@@ -358,7 +358,6 @@ describe('MQTTBridgeDetailPage', () => {
     const rows: Array<[string, string, number]> = [
       ['msgs_dropped_before_connack', 'Dropped Before CONNACK', 113],
       ['msgs_redelivery_foreign_packet_id', 'Redelivery Foreign Packet ID', foreign],
-      ['msgs_downgraded_by_qos_cap', 'Downgraded By QoS Cap', 337],
     ]
     const deliveryMetrics = {
       ...Object.fromEntries(rows.map(([key, , value]) => [key, value])),
