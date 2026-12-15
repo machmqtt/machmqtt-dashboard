@@ -41,7 +41,7 @@ jobs:
         run: go vet ./cmd/... ./internal/... ./test/enterprise-auth/app
 
       - name: golangci-lint
-        run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4 run
+        run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run
 
       - name: Go coverage gate
         run: make test-go-coverage
@@ -52,7 +52,7 @@ jobs:
       - name: Go vulnerability check
         run: |
           set -o pipefail
-          go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./cmd/... ./internal/... ./test/enterprise-auth/app | tee govulncheck.txt
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./cmd/... ./internal/... ./test/enterprise-auth/app | tee govulncheck.txt
 
       - name: Install frontend dependencies
         run: cd ui && npm ci
