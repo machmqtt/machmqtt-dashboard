@@ -27,14 +27,19 @@ trap cleanup EXIT
 
 # Gremlins clones its input once per worker. Constructing a Go-only module
 # avoids copying .git, node_modules, browser artifacts, and mutation sandboxes.
-git -C "$repo_root" archive "$baseline_ref" -- go.mod go.sum cmd internal | tar -x -C "$work_dir"
+# The directories come from scripts/mutation-go-paths, which scripts/verify.sh and
+# CI also hand to mutable-go-diff: a path mutated here but not asked about there
+# (or the reverse) is how a gate runs with nothing to mutate.
+read -ra mutated_dirs < "$repo_root/scripts/mutation-go-paths"
+git -C "$repo_root" archive "$baseline_ref" -- go.mod go.sum "${mutated_dirs[@]}" | tar -x -C "$work_dir"
 git -C "$work_dir" init -q
 git -C "$work_dir" add .
 git -C "$work_dir" -c user.name=mutation-test -c user.email=mutation@test.invalid commit -qm baseline
 
 rsync -a "$repo_root/go.mod" "$repo_root/go.sum" "$work_dir/"
-rsync -a --delete "$repo_root/cmd/" "$work_dir/cmd/"
-rsync -a --delete "$repo_root/internal/" "$work_dir/internal/"
+for dir in "${mutated_dirs[@]}"; do
+  rsync -a --delete "$repo_root/$dir/" "$work_dir/$dir/"
+done
 git -C "$work_dir" add -N .
 
 # An empty diff means gremlins would mutate nothing and exit 0. That is a
@@ -52,26 +57,38 @@ mkdir -p "$report_dir"
 mutation_log="$work_dir/gremlins.out"
 (
   cd "$work_dir"
-  "$go_command" run github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0 unleash \
+  # GOMAXPROCS bounds each mutant's test run. Gremlins' own --test-cpu is not
+  # used: v0.6.0 passes it to `go test` as the single argument "-cpu 2", which
+  # go rejects with exit 1, and exit 1 is how gremlins recognises a KILLED
+  # mutant. Every mutant was therefore reported killed, whatever the tests
+  # asserted, and this gate reported 100% efficacy for a test that asserts nothing.
+  GOMAXPROCS=2 "$go_command" run github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0 unleash \
     --diff HEAD \
     --output "$report_dir/gremlins.json" \
     --output-statuses lc \
-    --threshold-efficacy 90 \
-    --threshold-mcover 95 \
-    --workers 8 \
-    --test-cpu 2
+    --workers 8
 ) 2>&1 | tee "$mutation_log"
 
-# Belt and braces for the check above: gremlins skips mutants it cannot attribute
-# to the diff, and reports the rest as NOT COVERED when no test reaches them. In
-# both cases it prints "Test efficacy: 0.00%" and still exits 0, ignoring its own
-# --threshold-mcover. Require that at least one mutant was actually run, so an
-# unreachable or unattributed change cannot pass as a mutation score.
-counts=$(awk -F'[:,]' '/^Killed: /{ killed = $2; lived = $4; uncovered = $6 } END { print killed + lived, uncovered + 0 }' "$mutation_log")
-tested=${counts% *}
-uncovered=${counts#* }
-if [[ "$tested" -eq 0 ]]; then
+# Gremlins v0.6.0 never fails on its own --threshold-* flags: a run with every
+# mutant LIVED ("Test efficacy: 0.00%") exits 0, so the thresholds are enforced
+# here from the printed counts. It also skips mutants it cannot attribute to the
+# diff and reports the rest as NOT COVERED when no test reaches them, again at
+# 0% and exit 0; a run that tested nothing is not a pass either. Mutant coverage
+# is the share of mutants a test reaches at all.
+min_efficacy=90
+min_mutant_coverage=95
+read -r killed lived uncovered < <(awk -F'[:,]' '/^Killed: /{ k = $2; l = $4; u = $6 } END { print k + 0, l + 0, u + 0 }' "$mutation_log")
+tested=$((killed + lived))
+if (( tested == 0 )); then
   echo "error: gremlins ran no mutants against baseline $baseline_ref" >&2
   echo "       ($uncovered were reported NOT COVERED). A 0% score is not a pass." >&2
+  exit 1
+fi
+if (( killed * 100 < min_efficacy * tested )); then
+  echo "error: $lived of $tested mutants survived: efficacy is below ${min_efficacy}%. A test must fail when its mutant is introduced." >&2
+  exit 1
+fi
+if (( tested * 100 < min_mutant_coverage * (tested + uncovered) )); then
+  echo "error: $uncovered of $((tested + uncovered)) mutants are NOT COVERED by any test: mutant coverage is below ${min_mutant_coverage}%." >&2
   exit 1
 fi

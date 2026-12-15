@@ -156,8 +156,12 @@ if $run_slow_suites; then
     exit 1
   fi
 
-  if git diff --quiet "$mutation_baseline" -- '*.go' ':(exclude)*_test.go'; then
-    skip_stage "Go mutation gate" "no Go source changes since ${mutation_baseline:0:12}"
+  # Not `git diff --quiet`: a branch whose only Go change is a comment differs,
+  # reaches gremlins with nothing to mutate, and fails on its 0% refusal (#388).
+  # CI's "Detect mutable changes" step asks the same program.
+  go_mutable="$(go run ./scripts/mutable-go-diff "$mutation_baseline" $(<scripts/mutation-go-paths))" || exit 1
+  if [[ "$go_mutable" != true ]]; then
+    skip_stage "Go mutation gate" "no compiled-code changes since ${mutation_baseline:0:12} (comments and layout do not count)"
   else
     stage "Go mutation gate"
     GREMLINS_DIFF="$mutation_baseline" make test-mutation-go
