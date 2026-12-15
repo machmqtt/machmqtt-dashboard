@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -200,6 +201,11 @@ type oidcIntegrationServer struct {
 	wrongNonce  bool
 	tokenError  bool
 	omitIDToken bool
+	// tamper edits the ID token claims and encode replaces how they are turned
+	// into a raw token; both exist so negative-path tests can forge tokens that
+	// the real verifier built by ensureRuntime must reject.
+	tamper func(claims map[string]any)
+	encode func(claims map[string]any) (string, error)
 }
 
 func startOIDCIntegrationServer(t *testing.T) *oidcIntegrationServer {
@@ -257,6 +263,7 @@ func (s *oidcIntegrationServer) handle(w http.ResponseWriter, r *http.Request) {
 	case "/token":
 		s.mu.Lock()
 		nonce, groups, wrongNonce, tokenError, omitIDToken := s.nonce, append([]string(nil), s.groups...), s.wrongNonce, s.tokenError, s.omitIDToken
+		tamper, encode := s.tamper, s.encode
 		s.mu.Unlock()
 		if tokenError {
 			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
@@ -272,7 +279,7 @@ func (s *oidcIntegrationServer) handle(w http.ResponseWriter, r *http.Request) {
 				nonce = "wrong-nonce"
 			}
 			now := time.Now()
-			raw, err := josejwt.Signed(s.signer).Claims(map[string]any{
+			claims := map[string]any{
 				"iss":                s.server.URL,
 				"sub":                "oidc-subject",
 				"aud":                "dashboard-client",
@@ -283,7 +290,14 @@ func (s *oidcIntegrationServer) handle(w http.ResponseWriter, r *http.Request) {
 				"name":               "OIDC Admin",
 				"email":              "oidc-admin@example.com",
 				"groups":             groups,
-			}).Serialize()
+			}
+			if tamper != nil {
+				tamper(claims)
+			}
+			if encode == nil {
+				encode = func(c map[string]any) (string, error) { return josejwt.Signed(s.signer).Claims(c).Serialize() }
+			}
+			raw, err := encode(claims)
 			if err != nil {
 				http.Error(w, "sign token", http.StatusInternalServerError)
 				return
@@ -417,6 +431,103 @@ func TestOIDCIntegrationFailures(t *testing.T) {
 			w := completeOIDCIntegrationFlow(a, state, cookie)
 			if w.Code != test.wantStatus {
 				t.Fatalf("status = %d, want %d, body: %s", w.Code, test.wantStatus, w.Body.String())
+			}
+		})
+	}
+}
+
+// TestOIDCIDTokenRejections drives forged ID tokens through the verifier that
+// ensureRuntime builds from real discovery, so each row proves a specific check
+// in oidc.go is switched on. Asserting the go-oidc message, not an HTTP status,
+// is what separates "rejected for the right reason" from "rejected by accident".
+func TestOIDCIDTokenRejections(t *testing.T) {
+	otherKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signWith := func(alg jose.SignatureAlgorithm, key any) jose.Signer {
+		signer, err := jose.NewSigner(
+			jose.SigningKey{Algorithm: alg, Key: key},
+			new(jose.SignerOptions).WithHeader(jose.HeaderKey("kid"), "integration-key"),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signer
+	}
+	compact := func(signer jose.Signer) func(*oidcIntegrationServer) func(map[string]any) (string, error) {
+		return func(*oidcIntegrationServer) func(map[string]any) (string, error) {
+			return func(c map[string]any) (string, error) { return josejwt.Signed(signer).Claims(c).Serialize() }
+		}
+	}
+	tests := []struct {
+		name    string
+		tamper  func(map[string]any)
+		encode  func(*oidcIntegrationServer) func(map[string]any) (string, error)
+		wantErr string
+	}{
+		{name: "wrong signing key", encode: compact(signWith(jose.RS256, otherKey)), wantErr: "failed to verify signature"},
+		{name: "wrong issuer", tamper: func(c map[string]any) { c["iss"] = "https://attacker.example.com" }, wantErr: "id token issued by a different provider"},
+		{name: "wrong audience", tamper: func(c map[string]any) { c["aud"] = "someone-else" }, wantErr: `expected audience "dashboard-client"`},
+		{name: "expired", tamper: func(c map[string]any) { c["exp"] = time.Now().Add(-time.Hour).Unix() }, wantErr: "token is expired"},
+		{name: "HS256 outside the discovery alg list", encode: compact(signWith(jose.HS256, []byte("0123456789abcdef0123456789abcdef"))), wantErr: `"HS256"`},
+		{
+			name: "alg none outside the discovery alg list",
+			encode: func(*oidcIntegrationServer) func(map[string]any) (string, error) {
+				return func(c map[string]any) (string, error) {
+					payload, err := json.Marshal(c)
+					if err != nil {
+						return "", err
+					}
+					enc := base64.RawURLEncoding.EncodeToString
+					return enc([]byte(`{"alg":"none","kid":"integration-key"}`)) + "." + enc(payload) + ".", nil
+				}
+			},
+			wantErr: `"none"`,
+		},
+		{
+			// Signed correctly under the real key, so only the serialisation differs.
+			name: "JSON serialised JWS",
+			encode: func(up *oidcIntegrationServer) func(map[string]any) (string, error) {
+				return func(c map[string]any) (string, error) {
+					payload, err := json.Marshal(c)
+					if err != nil {
+						return "", err
+					}
+					signed, err := up.signer.Sign(payload)
+					if err != nil {
+						return "", err
+					}
+					return signed.FullSerialize(), nil
+				}
+			},
+			wantErr: "malformed jwt",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			upstream := startOIDCIntegrationServer(t)
+			upstream.tamper = test.tamper
+			if test.encode != nil {
+				upstream.encode = test.encode(upstream)
+			}
+			provider := NewOIDCProvider("enterprise", "https://dashboard.example.com", config.OIDCAuthConfig{
+				IssuerURL: upstream.server.URL, ClientID: "dashboard-client", ClientSecret: "dashboard-secret",
+				UsernameClaim: "preferred_username", GroupsClaim: "groups", AdminGroups: []string{"Dashboard Admins"},
+			}, testStoreForAuth(t))
+			w := httptest.NewRecorder()
+			if err := provider.BeginLogin(w, httptest.NewRequest(http.MethodGet, "/login", nil)); err != nil {
+				t.Fatal(err)
+			}
+			location, err := url.Parse(w.Header().Get("Location"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			upstream.setNonce(location.Query().Get("nonce"))
+			binding := w.Result().Cookies()[0].Value
+			_, err = provider.CompleteLogin(context.Background(), location.Query().Get("state"), "integration-code", binding)
+			if err == nil || !strings.Contains(err.Error(), "verify OIDC ID token") || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("CompleteLogin error = %v, want a verify failure containing %q", err, test.wantErr)
 			}
 		})
 	}
