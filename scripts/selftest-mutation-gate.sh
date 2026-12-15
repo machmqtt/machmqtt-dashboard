@@ -96,8 +96,15 @@ case_ 'a change with nothing to mutate is refused' 1 "printed no 'Killed' count"
 # mutable token, or the nothing-to-mutate case above would find some.
 gap_src="${base_src/$'\ty := x\n'/$'\ty := x * 2\n'}"
 gap_src="${gap_src/$'without making those edits adjacent.\n'/$'without making those edits adjacent.\n\tif y > 100 {\n\t\ty = 100\n\t}\n'}"
-case_ 'a survivor later in a shared diff hunk is refused' 1 'mutants survived' '' \
-  $'\nfunc TestGap(t *testing.T) {\n\tif Gap(10) != 20 {\n\t\tt.Fatal("gap")\n\t}\n}\n' '' "$gap_src"
+gap_test=$'\nfunc TestGap(t *testing.T) {\n\tif Gap(10) != 20 {\n\t\tt.Fatal("gap")\n\t}\n}\n'
+case_ 'a survivor later in a shared diff hunk is refused' 1 'mutants survived' '' "$gap_test" '' "$gap_src"
+# The same, with the caller's git environment trying to re-merge the hunks.
+# GIT_DIFF_OPTS and command-scope config each beat the gate's repo-local
+# settings; the global file does not today, and is here so it never starts to.
+printf '[diff]\n\tinterHunkContext = 5\n' > "$stub/gitconfig"
+GIT_CONFIG_GLOBAL="$stub/gitconfig" GIT_DIFF_OPTS=-u3 \
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.interHunkContext GIT_CONFIG_VALUE_0=5 \
+  case_ 'a survivor in a shared hunk is refused despite a hostile git environment' 1 'mutants survived' '' "$gap_test" '' "$gap_src"
 # Everything that depends on timing runs on fixed counts from a stand-in for
 # gremlins, so a busy box cannot change the verdict; the real-gremlins cases above
 # have outcomes no timeout can alter, and run with a wide timeout coefficient.

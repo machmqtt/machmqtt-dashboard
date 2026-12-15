@@ -33,13 +33,15 @@ trap cleanup EXIT
 read -ra mutated_dirs < "$repo_root/scripts/mutation-go-paths"
 git -C "$repo_root" archive "$baseline_ref" -- go.mod go.sum "${mutated_dirs[@]}" | tar -x -C "$work_dir"
 git -C "$work_dir" init -q
-# Gremlins v0.6.0 (internal/diff newChanges) maps each diff hunk to ONE range of
-# LinesAdded lines starting at its first added line, i.e. it assumes a hunk's
-# added lines are contiguous. With git's default 3 lines of context, edits a few
-# lines apart merge into one hunk, and every changed line past that range is
-# silently skipped, never mutated. Zero context makes each hunk one contiguous
-# run of changes, so its model becomes exact.
+# Gremlins v0.6.0 (internal/diff newChanges) maps each hunk of `git diff` to ONE
+# range of LinesAdded lines starting at its first added line, i.e. it assumes a
+# hunk's added lines are contiguous. Any context lets edits a few lines apart
+# share a hunk, and every changed line past that range is silently never
+# mutated. So the diff gremlins reads must have no context and no merged hunks.
+# These repo-local settings say so; the gremlins subshell below also shuts out
+# the caller's git environment, which could otherwise override or re-merge them.
 git -C "$work_dir" config diff.context 0
+git -C "$work_dir" config diff.interHunkContext 0
 git -C "$work_dir" add .
 git -C "$work_dir" -c user.name=mutation-test -c user.email=mutation@test.invalid commit -qm baseline
 
@@ -72,6 +74,15 @@ mutation_log="$work_dir/gremlins.out"
   # GREMLINS_TIMEOUT_COEFFICIENT widens how long a mutant's tests may run before
   # they count as timed out. Unset keeps gremlins' own default; a selftest raises
   # it so a busy box cannot turn an ordinary mutant into a timeout.
+
+  # Gremlins runs `git diff` itself, inheriting this environment. GIT_DIFF_OPTS
+  # (-u3) and command-scope config (GIT_CONFIG_COUNT/GIT_CONFIG_PARAMETERS, what
+  # `git -c` passes down) both override the repo-local settings and bring merged
+  # hunks back; an external diff driver changes the format gremlins parses.
+  # Global and system config lose to repo-local today, but are shut out too so
+  # the diff does not hang on git's precedence rules.
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  unset GIT_DIFF_OPTS GIT_EXTERNAL_DIFF GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
   GOMAXPROCS=2 "$go_command" run github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0 unleash \
     --diff HEAD \
     --output "$report_dir/gremlins.json" \
