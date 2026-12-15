@@ -42,28 +42,6 @@ ignoring='
 func TestBranch(t *testing.T) { _ = Branch(5) }
 '
 
-# An ordinary loop: i++ becoming i-- hangs the tests, which is a detected mutant.
-loop='
-func Sum(n int) int {
-	s := 0
-	for i := 0; i < n; i++ {
-		s += i
-	}
-	return s
-}
-'
-loop_test='
-func TestSum(t *testing.T) {
-	if Sum(4) != 6 || Sum(0) != 0 || Sum(1) != 0 || Sum(5) != 10 {
-		t.Fatal("sum")
-	}
-}
-'
-# Enough asserted branches that the loop's few timed-out mutants stay under the cap
-# even when a busy box times a stray one out too.
-many_branches=$(for n in 1 2 3 4 5 6 7 8 9 10 11 12; do printf '%s' "${branch//Branch/Branch$n}"; done)
-many_asserts=$(for n in 1 2 3 4 5 6 7 8 9 10 11 12; do printf '%s' "${asserting//Branch/Branch$n}"; done)
-
 # gremlins_prints <lines>: a stand-in for `go run ...gremlins` that prints a fixed
 # report, for cases a real run cannot produce (an output without a label).
 gremlins_prints() {
@@ -81,7 +59,7 @@ case_() {
   printf '%s' "$src" >> "$toy/internal/p/p.go"
   printf '%s' "$tst" >> "$toy/internal/p/p_test.go"
   got=0
-  (cd "$toy" && GO="${use_stub:+$stub/go}" GREMLINS_DIFF="$baseline" bash scripts/test-mutation-go.sh) >"$toy/last.log" 2>&1 || got=$?
+  (cd "$toy" && GREMLINS_TIMEOUT_COEFFICIENT=100 GO="${use_stub:+$stub/go}" GREMLINS_DIFF="$baseline" bash scripts/test-mutation-go.sh) >"$toy/last.log" 2>&1 || got=$?
   if [[ "$got" == "$want" ]] && grep -qE -- "$msg" "$toy/last.log"; then
     printf 'ok    %s -> exit %s\n' "$name" "$got"
   else
@@ -93,11 +71,12 @@ case_() {
 
 # The control first: without it, the refusals below could all be the toy failing to build.
 case_ 'tests that assert every branch pass' 0 'mutation counts: killed=[1-9]' "$branch" "$asserting"
-case_ 'an ordinary loop that times out passes under the cap' 0 'timed_out=[1-9]' "$many_branches$loop" "$many_asserts$loop_test"
-case_ 'timed-out mutants over the cap are refused' 1 'TIMED OUT' "$loop" "$loop_test"
 case_ 'tests that ignore the result are refused' 1 'mutants survived' "$branch" "$ignoring"
 case_ 'a function no test reaches is refused' 1 'NOT COVERED by any test' "$branch"$'\nfunc Unreached(x int) int {\n\tif x > 0 {\n\t\treturn 1\n\t}\n\treturn 2\n}\n' "$asserting"
 case_ 'a change with nothing to mutate is refused' 1 "printed no 'Killed' count" $'\nfunc Noop() {}\n' ''
+# Everything that depends on timing runs on fixed counts from a stand-in for
+# gremlins, so a busy box cannot change the verdict; the real-gremlins cases above
+# have outcomes no timeout can alter, and run with a wide timeout coefficient.
 # The arithmetic itself, on counts a real run cannot be made to produce exactly.
 # 8 killed + 1 timed out + 1 survivor is on the 90% line only if the timeout is
 # counted as detected (counted as a survivor it is 8 of 10): the bug where a

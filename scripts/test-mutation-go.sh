@@ -62,11 +62,15 @@ mutation_log="$work_dir/gremlins.out"
   # go rejects with exit 1, and exit 1 is how gremlins recognises a KILLED
   # mutant. Every mutant was therefore reported killed, whatever the tests
   # asserted, and this gate reported 100% efficacy for a test that asserts nothing.
+  # GREMLINS_TIMEOUT_COEFFICIENT widens how long a mutant's tests may run before
+  # they count as timed out. Unset keeps gremlins' own default; a selftest raises
+  # it so a busy box cannot turn an ordinary mutant into a timeout.
   GOMAXPROCS=2 "$go_command" run github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0 unleash \
     --diff HEAD \
     --output "$report_dir/gremlins.json" \
     --output-statuses lc \
-    --workers 8
+    --workers 8 \
+    ${GREMLINS_TIMEOUT_COEFFICIENT:+--timeout-coefficient "$GREMLINS_TIMEOUT_COEFFICIENT"}
 ) 2>&1 | tee "$mutation_log"
 
 # Gremlins v0.6.0 never fails on its own --threshold-* flags: a run with every
