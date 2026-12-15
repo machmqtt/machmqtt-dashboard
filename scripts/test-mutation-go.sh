@@ -77,6 +77,7 @@ mutation_log="$work_dir/gremlins.out"
 # is the share of mutants a test reaches at all.
 min_efficacy=90
 min_mutant_coverage=95
+max_timed_out_pct=10
 # Read each count by its label, and refuse a log that lacks one: a gremlins
 # release that renames a line must break this gate, not read as zero.
 count() {
@@ -89,16 +90,23 @@ count() {
   echo "$value"
 }
 killed=$(count Killed); lived=$(count Lived); uncovered=$(count 'Not covered'); timed_out=$(count 'Timed out')
-# A mutant whose tests hang is a mutant they did not catch cleanly, so it
-# counts against efficacy instead of vanishing from the denominator.
 tested=$((killed + lived + timed_out))
+echo "mutation counts: killed=$killed lived=$lived timed_out=$timed_out not_covered=$uncovered tested=$tested"
 if (( tested == 0 )); then
   echo "error: gremlins ran no mutants against baseline $baseline_ref" >&2
   echo "       ($uncovered were reported NOT COVERED). A 0% score is not a pass." >&2
   exit 1
 fi
-if (( killed * 100 < min_efficacy * tested )); then
-  echo "error: $lived survived and $timed_out timed out of $tested mutants: efficacy is below ${min_efficacy}%. A test must fail when its mutant is introduced." >&2
+# A mutant that hangs the tests (i++ becoming i-- in a loop) was detected: the
+# suite did not pass on it. Counting it as a survivor would fail a correct,
+# fully asserting test on any ordinary loop. But a slow box can also time out
+# real survivors, so timeouts are capped instead of trusted without limit.
+if (( timed_out * 100 > max_timed_out_pct * tested )); then
+  echo "error: $timed_out of $tested mutants TIMED OUT, above ${max_timed_out_pct}%: a loaded box could be hiding survivors. Re-run on a quiet one." >&2
+  exit 1
+fi
+if (( (killed + timed_out) * 100 < min_efficacy * tested )); then
+  echo "error: $lived of $tested mutants survived: efficacy is below ${min_efficacy}%. A test must fail when its mutant is introduced." >&2
   exit 1
 fi
 if (( tested * 100 < min_mutant_coverage * (tested + uncovered) )); then
