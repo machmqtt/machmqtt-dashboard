@@ -160,6 +160,10 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		}
 	}
 
+	if m.NATSServerVersionSupported == nil || *m.NATSServerVersionSupported != 1 {
+		t.Errorf("NATSServerVersionSupported = %v, want a pointer to 1", m.NATSServerVersionSupported)
+	}
+
 	if m.QoS2SyncPersistDurationSumSeconds != 0.5 {
 		t.Errorf("QoS2SyncPersistDurationSumSeconds = %v, want 0.5", m.QoS2SyncPersistDurationSumSeconds)
 	}
@@ -183,6 +187,8 @@ func TestParseV12FixtureReasonMaps(t *testing.T) {
 		{"ConnackRejectedByReason", m.ConnackRejectedByReason, map[string]int64{"0x81": 31, "0x88": 32, "0x8C": 33}},
 		{"SubackRejectedByReason", m.SubackRejectedByReason, map[string]int64{"0x87": 41, "0x8F": 42, "0xA2": 43}},
 		{"DisconnectsSentByReason", m.DisconnectsSentByReason, map[string]int64{"0x82": 51, "0x8E": 52, "0x93": 53}},
+		// -1 is the broker's "no limit" and must survive parsing as -1.
+		{"NATSStreamMaxConsumers", m.NATSStreamMaxConsumers, map[string]int64{"int_msgs": 2071, "int_pubrel": -1}},
 	}
 	for _, tc := range tests {
 		if !reflect.DeepEqual(tc.got, tc.want) {
@@ -354,6 +360,17 @@ func TestParseSparseBodyLeavesGroupsAbsent(t *testing.T) {
 		}
 	}
 
+	// A broker before v1.2.1 does not emit the version gauge: absent must stay
+	// nil, because 0 is the reported value that renders as Unsupported.
+	if m.NATSServerVersionSupported != nil {
+		t.Errorf("NATSServerVersionSupported = %d, want nil when the family is absent", *m.NATSServerVersionSupported)
+	}
+	// A reported 0 is a real value, not an absent one.
+	m = parsePrometheusMetrics("machmqtt_nats_server_version_supported 0\n")
+	if m.NATSServerVersionSupported == nil || *m.NATSServerVersionSupported != 0 {
+		t.Errorf("NATSServerVersionSupported = %v, want a pointer to 0", m.NATSServerVersionSupported)
+	}
+
 	// A license with no expiry: the broker omits expires_timestamp entirely, so
 	// HasExpiry must stay false and the timestamp must not be invented.
 	m = parsePrometheusMetrics("machmqtt_license_valid 1\nmachmqtt_license_status 1\n")
@@ -516,6 +533,14 @@ func walkForZeroFields(t *testing.T, v reflect.Value, path string) {
 				t.Errorf("%s is nil — its family group was not parsed", name)
 				continue
 			}
+			// A pointer to a scalar is a gauge that older brokers omit, not a
+			// family group: what it points at must be non-zero like any scalar.
+			if f.Elem().Kind() != reflect.Struct {
+				if f.Elem().IsZero() {
+					t.Errorf("%s is zero — its family was not parsed", name)
+				}
+				continue
+			}
 			walkForZeroFields(t, f.Elem(), name)
 		case reflect.Slice, reflect.Map:
 			if f.Len() == 0 {
@@ -662,6 +687,8 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 			"stream_ensure_stalls": 110,
 			"nats_connected": 1,
 			"jetstream_degraded": 1,
+			"nats_server_version_supported": 0,
+			"nats_stream_max_consumers": {"int_msgs": 2147483647, "int_pubrel": -1},
 			"consumers_awaiting_reattach": 111,
 			"reattach_sweep_duration_ms": 112,
 			"shared_consumer_recreated": 102,
@@ -738,6 +765,19 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 		}
 	}
 
+	// The push path carries the gauge as JSON: a reported 0 must survive as 0
+	// (Unsupported), and the key a pre-v1.2.1 broker never sends must stay nil.
+	if m.NATSServerVersionSupported == nil || *m.NATSServerVersionSupported != 0 {
+		t.Errorf("NATSServerVersionSupported = %v, want a pointer to 0", m.NATSServerVersionSupported)
+	}
+	var old MQTTMetrics
+	if err := json.Unmarshal([]byte(`{"connections_active":3}`), &old); err != nil {
+		t.Fatalf("unmarshal a metrics body without the gauge: %v", err)
+	}
+	if old.NATSServerVersionSupported != nil {
+		t.Errorf("NATSServerVersionSupported = %d, want nil for a body without the key", *old.NATSServerVersionSupported)
+	}
+
 	// Auto-discovery is a holding pen, not a destination: once a key has a typed
 	// field, UnmarshalJSON must stop routing it to Uncurated. These three landed
 	// as uncurated when the broker added them and have since been curated.
@@ -746,6 +786,7 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 		"subscribe_consumer_failures", "subscribe_consumer_retries", "jetstream_api_errors",
 		"jetstream_api_requests", "jetstream_health_probe_failures", "stream_ensure_retries",
 		"stream_ensure_stalls", "nats_connected", "jetstream_degraded",
+		"nats_server_version_supported", "nats_stream_max_consumers",
 		"consumers_awaiting_reattach", "reattach_sweep_duration_ms",
 	} {
 		if value, ok := m.Uncurated[key]; ok {
@@ -760,6 +801,9 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 	}
 	if want := (map[string]int64{"0x87": 41, "0xA2": 43}); !reflect.DeepEqual(m.SubackRejectedByReason, want) {
 		t.Errorf("SubackRejectedByReason = %v, want %v", m.SubackRejectedByReason, want)
+	}
+	if want := (map[string]int64{"int_msgs": 2147483647, "int_pubrel": -1}); !reflect.DeepEqual(m.NATSStreamMaxConsumers, want) {
+		t.Errorf("NATSStreamMaxConsumers = %v, want %v", m.NATSStreamMaxConsumers, want)
 	}
 
 	if m.License == nil {
@@ -924,6 +968,7 @@ func TestParsePrometheusUnknownLabelValueCaptured(t *testing.T) {
 		"machmqtt_pool_slot_buffered_bytes":         true, // slot= is the identity of a pool slot
 		"machmqtt_pool_slot_in_msgs_total":          true,
 		"machmqtt_pool_slot_out_msgs_total":         true,
+		"machmqtt_nats_stream_max_consumers":        true, // stream= is the stream's name, keyed into a map
 	}
 	accumulated := map[string]func(*MQTTMetrics) int64{
 		"machmqtt_auth_failure_total":           func(m *MQTTMetrics) int64 { return m.AuthFailure },

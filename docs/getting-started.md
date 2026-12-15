@@ -6,7 +6,7 @@ This guide covers building and running the MachMQTT Dashboard from source or via
 
 ### From Source
 
-- **Go** 1.26+
+- **Go** 1.27.5+
 - **Node.js** 22+
 - **npm** (ships with Node.js)
 

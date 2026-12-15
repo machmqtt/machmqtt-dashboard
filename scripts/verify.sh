@@ -9,8 +9,8 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-GOLANGCI_LINT="github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4"
-GOVULNCHECK="golang.org/x/vuln/cmd/govulncheck@v1.6.0"
+GOLANGCI_LINT="github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0"
+GOVULNCHECK="golang.org/x/vuln/cmd/govulncheck@v1.11.0"
 GO_PACKAGES=("./cmd/..." "./internal/...")
 GO_VET_TARGETS=("./cmd/..." "./internal/..." "./test/enterprise-auth/app")
 

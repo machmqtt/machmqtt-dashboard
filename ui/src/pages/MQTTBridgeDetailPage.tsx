@@ -322,6 +322,16 @@ function fmtState(v: number | null | undefined, whenOne: string, whenZero: strin
   return v === 1 ? whenOne : whenZero
 }
 
+// fmtConsumerLimit renders a stream's MaxConsumers. The broker reports -1 for a
+// stream that sets no limit and a stream can also read 0; neither is a number of
+// consumers, so both render as the word. MaxInt32 is what the broker sets to make
+// a stream unlimited, which "2.1B" would hide.
+const MAX_INT32 = 2147483647
+function fmtConsumerLimit(v: number): string {
+  if (v >= MAX_INT32) return 'unlimited'
+  return v > 0 ? fmtNum(v) : 'unset'
+}
+
 // fmtPending renders consumer_pending_messages.
 // -1 means JetStream is unavailable and the metric was absent.
 function fmtPending(v: number): string {
@@ -692,6 +702,12 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
             hint="Degraded means JetStream is unhealthy while the NATS socket is still up — the failure mode with no other live signal, because the disconnect counters stay flat throughout it."
           />
           <DI
+            label="NATS Server Version"
+            value={fmtState(data.nats_server_version_supported, 'Supported', 'Unsupported')}
+            valueClass={data.nats_server_version_supported === 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            hint="Whether the connected NATS server meets the broker's minimum version. Startup refuses an older server, so Unsupported means the broker reconnected to one (a mixed cluster mid-rollback): it keeps serving, and the broker log has an ERROR naming the version."
+          />
+          <DI
             label="JetStream (Live)"
             value={fmtState(data.jetstream_available, 'Available', 'Unavailable')}
             valueClass={data.jetstream_available === 0 ? 'text-red-600 dark:text-red-400' : ''}
@@ -717,6 +733,16 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
         </Grid>
         <p className="text-xs text-gray-400 mt-2">These are broker-sampled metrics. The bridge's authoritative readiness — ready, draining or JetStream-degraded — is the badge at the top of this page, which comes from <span className="font-mono">/readyz</span> or the push envelope rather than from this snapshot.</p>
       </Section>
+      {data.nats_stream_max_consumers && Object.keys(data.nats_stream_max_consumers).length > 0 && (
+        <Section title="JetStream Consumer Limits by Stream">
+          <Grid>
+            {Object.entries(data.nats_stream_max_consumers).map(([stream, limit]) => (
+              <DI key={stream} label={stream} value={fmtConsumerLimit(limit as number)} mono />
+            ))}
+          </Grid>
+          <p className="text-xs text-gray-400 mt-2">Each stream's MaxConsumers as NATS reports it. <span className="font-mono">unset</span> means the stream sets no limit, which on NATS Server 2.15 and later is the server's default of 1000 consumers per stream; every persistent QoS 1/2 session holds one.</p>
+        </Section>
+      )}
       <Section title="Throttling & ACL">
         <Grid>
           <DI label="Aggregate Limit (msg/s)" value={fmtNum(data.aggregate_publish_limit_msgs_per_sec)} />

@@ -52,7 +52,7 @@ Open [http://localhost:8080](http://localhost:8080) and log in as `admin` with t
 
 ### From Source
 
-Prerequisites: Go 1.26+, Node.js 22+
+Prerequisites: Go 1.27.5+, Node.js 22+
 
 ```bash
 # Clone
