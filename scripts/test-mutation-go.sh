@@ -33,6 +33,13 @@ trap cleanup EXIT
 read -ra mutated_dirs < "$repo_root/scripts/mutation-go-paths"
 git -C "$repo_root" archive "$baseline_ref" -- go.mod go.sum "${mutated_dirs[@]}" | tar -x -C "$work_dir"
 git -C "$work_dir" init -q
+# Gremlins v0.6.0 (internal/diff newChanges) maps each diff hunk to ONE range of
+# LinesAdded lines starting at its first added line, i.e. it assumes a hunk's
+# added lines are contiguous. With git's default 3 lines of context, edits a few
+# lines apart merge into one hunk, and every changed line past that range is
+# silently skipped, never mutated. Zero context makes each hunk one contiguous
+# run of changes, so its model becomes exact.
+git -C "$work_dir" config diff.context 0
 git -C "$work_dir" add .
 git -C "$work_dir" -c user.name=mutation-test -c user.email=mutation@test.invalid commit -qm baseline
 

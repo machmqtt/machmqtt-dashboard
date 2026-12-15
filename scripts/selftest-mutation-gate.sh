@@ -16,7 +16,19 @@ cp "$repo_root/scripts/test-mutation-go.sh" "$toy/scripts/"
 echo internal > "$toy/scripts/mutation-go-paths"
 printf 'module toy\n\ngo 1.24\n' > "$toy/go.mod"
 : > "$toy/go.sum"
-printf 'package p\n\nfunc Base() int { return 0 }\n' > "$toy/internal/p/p.go"
+base_src='package p
+
+func Base() int { return 0 }
+
+func Gap(x int) int {
+	y := x
+	// Three unchanged lines: they keep the two edits the
+	// shared-hunk case makes around them in one diff hunk
+	// without making those edits adjacent.
+	return y
+}
+'
+printf '%s' "$base_src" > "$toy/internal/p/p.go"
 printf 'package p\n\nimport "testing"\n\nfunc TestBase(t *testing.T) { _ = Base() }\n' > "$toy/internal/p/p_test.go"
 git -C "$toy" init -q
 git -C "$toy" add -A
@@ -49,13 +61,16 @@ gremlins_prints() {
   chmod +x "$stub/go"
 }
 
-# case <name> <expected exit> <message that must appear> <source appended> <test appended> [stub]
+# case <name> <expected exit> <message that must appear> <source appended> <test appended> [stub] [p.go rewritten to this first]
 # The message is asserted too: an exit 1 alone cannot tell the refusal under test
 # from the toy failing to build.
 case_() {
-  local name="$1" want="$2" msg="$3" src="$4" tst="$5" use_stub="${6:-}" got
+  local name="$1" want="$2" msg="$3" src="$4" tst="$5" use_stub="${6:-}" rewrite="${7:-}" got
   git -C "$toy" reset -q --hard "$baseline"
   git -C "$toy" clean -qfd
+  if [[ -n "$rewrite" ]]; then
+    printf '%s' "$rewrite" > "$toy/internal/p/p.go"
+  fi
   printf '%s' "$src" >> "$toy/internal/p/p.go"
   printf '%s' "$tst" >> "$toy/internal/p/p_test.go"
   got=0
@@ -74,6 +89,15 @@ case_ 'tests that assert every branch pass' 0 'mutation counts: killed=[1-9].* t
 case_ 'tests that ignore the result are refused' 1 'mutants survived' "$branch" "$ignoring"
 case_ 'a function no test reaches is refused' 1 'NOT COVERED by any test' "$branch"$'\nfunc Unreached(x int) int {\n\tif x > 0 {\n\t\treturn 1\n\t}\n\treturn 2\n}\n' "$asserting"
 case_ 'a change with nothing to mutate is refused' 1 "printed no 'Killed' count" $'\nfunc Noop() {}\n' ''
+# Gremlins maps a diff hunk to one range as long as its added-line count. Two
+# edits around the spacer share one default-context hunk, so without zero context
+# it mutates only the first (its mutant killed) and never reaches the second,
+# whose boundary mutant no test can kill: a false green. Gap's baseline has no
+# mutable token, or the nothing-to-mutate case above would find some.
+gap_src="${base_src/$'\ty := x\n'/$'\ty := x * 2\n'}"
+gap_src="${gap_src/$'without making those edits adjacent.\n'/$'without making those edits adjacent.\n\tif y > 100 {\n\t\ty = 100\n\t}\n'}"
+case_ 'a survivor later in a shared diff hunk is refused' 1 'mutants survived' '' \
+  $'\nfunc TestGap(t *testing.T) {\n\tif Gap(10) != 20 {\n\t\tt.Fatal("gap")\n\t}\n}\n' '' "$gap_src"
 # Everything that depends on timing runs on fixed counts from a stand-in for
 # gremlins, so a busy box cannot change the verdict; the real-gremlins cases above
 # have outcomes no timeout can alter, and run with a wide timeout coefficient.
