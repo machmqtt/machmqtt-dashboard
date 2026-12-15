@@ -130,11 +130,12 @@ jobs:
         env:
           BASE: origin/${{ github.base_ref }}
         run: |
-          if git diff --quiet "$BASE" -- '*.go' ':(exclude)*_test.go'; then
-            echo "go=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "go=true" >>"$GITHUB_OUTPUT"
-          fi
+          # Comment-only Go changes give gremlins nothing to mutate (#388), which
+          # a plain `git diff --quiet` cannot see.
+          # Captured on its own line: inside the echo, a failing program would
+          # yield "go=" and silently skip the gate.
+          go_mutable="$(go run ./scripts/mutable-go-diff "$BASE" $(<scripts/mutation-go-paths))"
+          echo "go=$go_mutable" >>"$GITHUB_OUTPUT"
           if git diff --quiet "$BASE" -- 'ui/src'; then
             echo "ui=false" >>"$GITHUB_OUTPUT"
           else
@@ -144,7 +145,9 @@ jobs:
         if: steps.scope.outputs.go == 'true'
         env:
           GREMLINS_DIFF: origin/${{ github.base_ref }}
-        run: make test-mutation-go
+        run: |
+          bash scripts/selftest-mutation-gate.sh
+          make test-mutation-go
       - name: Frontend mutation gate
         if: steps.scope.outputs.ui == 'true'
         run: make test-mutation-ui

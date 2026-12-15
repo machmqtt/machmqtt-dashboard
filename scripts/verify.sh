@@ -9,6 +9,7 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
+GO="${GO:-go}"
 GOLANGCI_LINT="github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0"
 GOVULNCHECK="golang.org/x/vuln/cmd/govulncheck@v1.11.0"
 GO_PACKAGES=("./cmd/..." "./internal/...")
@@ -69,11 +70,11 @@ fi
 end_stage
 
 stage "Go vet"
-go vet "${GO_VET_TARGETS[@]}"
+"$GO" vet "${GO_VET_TARGETS[@]}"
 end_stage
 
 stage "golangci-lint"
-go run "$GOLANGCI_LINT" run
+"$GO" run "$GOLANGCI_LINT" run
 end_stage
 
 stage "Go coverage gate"
@@ -81,11 +82,11 @@ make test-go-coverage
 end_stage
 
 stage "Go race suite"
-go test -race -count=1 -timeout 600s "${GO_PACKAGES[@]}"
+"$GO" test -race -count=1 -timeout 600s "${GO_PACKAGES[@]}"
 end_stage
 
 stage "Go vulnerability check"
-go run "$GOVULNCHECK" "${GO_VET_TARGETS[@]}" | tee govulncheck.txt
+"$GO" run "$GOVULNCHECK" "${GO_VET_TARGETS[@]}" | tee govulncheck.txt
 end_stage
 
 stage "Install frontend dependencies"
@@ -156,10 +157,17 @@ if $run_slow_suites; then
     exit 1
   fi
 
-  if git diff --quiet "$mutation_baseline" -- '*.go' ':(exclude)*_test.go'; then
-    skip_stage "Go mutation gate" "no Go source changes since ${mutation_baseline:0:12}"
+  # Not `git diff --quiet`: a branch whose only Go change is a comment differs,
+  # reaches gremlins with nothing to mutate, and fails on its 0% refusal (#388).
+  # CI's "Detect mutable changes" step asks the same program.
+  go_mutable="$("$GO" run ./scripts/mutable-go-diff "$mutation_baseline" $(<scripts/mutation-go-paths))" || exit 1
+  if [[ "$go_mutable" != true ]]; then
+    skip_stage "Go mutation gate" "no compiled-code changes since ${mutation_baseline:0:12} (comments and layout do not count)"
   else
     stage "Go mutation gate"
+    # First prove the gate can fail at all (#388): a gremlins bump that brings back
+    # "every mutant killed" would otherwise let this stage pass on any tests.
+    bash scripts/selftest-mutation-gate.sh
     GREMLINS_DIFF="$mutation_baseline" make test-mutation-go
     end_stage
   fi
@@ -183,7 +191,7 @@ end_stage
 
 stage "Build and smoke-test release candidate"
 mkdir -p bin
-go build -trimpath -ldflags="-s -w -X main.version=$(git rev-parse HEAD)" -o bin/machmqtt-dashboard ./cmd/machmqtt-dashboard
+"$GO" build -trimpath -ldflags="-s -w -X main.version=$(git rev-parse HEAD)" -o bin/machmqtt-dashboard ./cmd/machmqtt-dashboard
 bin/machmqtt-dashboard -version
 end_stage
 
