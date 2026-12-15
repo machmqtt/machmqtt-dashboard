@@ -103,36 +103,36 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		}
 
 		name, value := parseMetricLine(line)
-		switch {
+		switch name {
 		// --- Connections ---
-		case name == "machmqtt_connections_active":
+		case "machmqtt_connections_active":
 			m.ConnectionsActive = parseInt(value)
-		case name == "machmqtt_connections_total":
+		case "machmqtt_connections_total":
 			m.ConnectionsTotal = parseInt(value)
-		case name == "machmqtt_connections_max":
+		case "machmqtt_connections_max":
 			m.ConnectionsMax = parseInt(value)
 		// The umbrella counter is read as the broker renders it — the sum of the
 		// eight other rejection reasons. It deliberately excludes mem_budget, so
 		// RejectedMemBudget below is read on its own and must not be folded in.
-		case name == "machmqtt_connections_rejected_total":
+		case "machmqtt_connections_rejected_total":
 			m.ConnectionsRejected = parseInt(value)
-		case name == "machmqtt_ws_connections_active":
+		case "machmqtt_ws_connections_active":
 			m.WSConnectionsActive = parseInt(value)
-		case name == "machmqtt_ws_connections_total":
+		case "machmqtt_ws_connections_total":
 			m.WSConnectionsTotal = parseInt(value)
 
 		// Raw transport sockets (pre-CONNECT; includes non-MQTT probes).
-		case name == "machmqtt_sockets_open":
+		case "machmqtt_sockets_open":
 			m.SocketsOpen = parseInt(value)
-		case name == "machmqtt_sockets_accepted_total":
+		case "machmqtt_sockets_accepted_total":
 			m.SocketsAccepted = parseInt(value)
-		case name == "machmqtt_ws_sockets_open":
+		case "machmqtt_ws_sockets_open":
 			m.WSSocketsOpen = parseInt(value)
-		case name == "machmqtt_ws_sockets_accepted_total":
+		case "machmqtt_ws_sockets_accepted_total":
 			m.WSSocketsAccepted = parseInt(value)
 
 		// Connection rejections by reason.
-		case name == "machmqtt_connections_rejected_by_reason_total":
+		case "machmqtt_connections_rejected_by_reason_total":
 			switch extractLabel(line, "reason") {
 			case "max_conns":
 				m.RejectedMaxConns = parseInt(value)
@@ -157,7 +157,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			}
 
 		// Post-CONNECT CONNACK rejections, keyed by reason code (hex, e.g. "0x88").
-		case name == "machmqtt_connack_rejected_by_reason_total":
+		case "machmqtt_connack_rejected_by_reason_total":
 			if r := extractLabel(line, "reason"); r != "" {
 				if m.ConnackRejectedByReason == nil {
 					m.ConnackRejectedByReason = map[string]int64{}
@@ -167,7 +167,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 
 		// SUBSCRIBE filters refused via a failure SUBACK, keyed by reason code
 		// (hex, e.g. "0x87"), counted per rejected filter rather than per packet.
-		case name == "machmqtt_suback_rejected_by_reason_total":
+		case "machmqtt_suback_rejected_by_reason_total":
 			if r := extractLabel(line, "reason"); r != "" {
 				if m.SubackRejectedByReason == nil {
 					m.SubackRejectedByReason = map[string]int64{}
@@ -176,7 +176,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			}
 
 		// Server-initiated DISCONNECTs, keyed by reason code (hex, e.g. "0x8F").
-		case name == "machmqtt_disconnects_sent_by_reason_total":
+		case "machmqtt_disconnects_sent_by_reason_total":
 			if r := extractLabel(line, "reason"); r != "" {
 				if m.DisconnectsSentByReason == nil {
 					m.DisconnectsSentByReason = map[string]int64{}
@@ -185,7 +185,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			}
 
 		// Dispatch-pool saturation gauges.
-		case name == "machmqtt_dispatch_slots_active":
+		case "machmqtt_dispatch_slots_active":
 			switch extractLabel(line, "pool") {
 			case "tls":
 				m.DispatchSlotsTLS = parseInt(value)
@@ -196,9 +196,9 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			}
 
 		// --- Authentication ---
-		case name == "machmqtt_auth_success_total":
+		case "machmqtt_auth_success_total":
 			m.AuthSuccess = parseInt(value)
-		case name == "machmqtt_auth_failure_total":
+		case "machmqtt_auth_failure_total":
 			// machmqtt emits only per-reason labeled series; sum them into the total
 			// and also keep each reason distinct.
 			v := parseInt(value)
@@ -229,30 +229,30 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_scram_sessions_active":
+		case "machmqtt_scram_sessions_active":
 			m.ScramSessionsActive = parseInt(value)
-		case name == "machmqtt_auth_failure_tracker_entries":
+		case "machmqtt_auth_failure_tracker_entries":
 			m.AuthFailureTrackerEntries = parseInt(value)
 
 		// --- Auth webhook (the whole family is absent unless auth.type is http,
 		// which is what AuthWebhookActive records) ---
-		case name == "machmqtt_auth_webhook_requests_total":
+		case "machmqtt_auth_webhook_requests_total":
 			m.AuthWebhookRequests = parseInt(value)
 			m.AuthWebhookActive = true
-		case name == "machmqtt_auth_webhook_transport_failures_total":
+		case "machmqtt_auth_webhook_transport_failures_total":
 			m.AuthWebhookTransportFailures = parseInt(value)
 			m.AuthWebhookActive = true
-		case name == "machmqtt_auth_webhook_inflight_rejected_total":
+		case "machmqtt_auth_webhook_inflight_rejected_total":
 			m.AuthWebhookInflightRejected = parseInt(value)
 			m.AuthWebhookActive = true
 
-		case name == "machmqtt_nats_enforcement_fallback_total":
+		case "machmqtt_nats_enforcement_fallback_total":
 			m.NATSEnforcementFallback = parseInt(value)
-		case name == "machmqtt_nats_enforcement_denied_total":
+		case "machmqtt_nats_enforcement_denied_total":
 			m.NATSEnforcementDenied = parseInt(value)
 
 		// --- License feature-gate rejections ---
-		case name == "machmqtt_license_feature_rejected_total":
+		case "machmqtt_license_feature_rejected_total":
 			switch extractLabel(line, "feature") {
 			case "auth_method":
 				m.LicenseRejectedAuthMethod = parseInt(value)
@@ -265,7 +265,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			}
 
 		// --- Client messages (MQTT client ↔ broker) ---
-		case name == "machmqtt_client_messages_received_total":
+		case "machmqtt_client_messages_received_total":
 			switch extractLabel(line, "qos") {
 			case "0":
 				m.MsgsRecvQoS0 = parseInt(value)
@@ -276,7 +276,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_client_messages_sent_total":
+		case "machmqtt_client_messages_sent_total":
 			switch extractLabel(line, "qos") {
 			case "0":
 				m.MsgsSentQoS0 = parseInt(value)
@@ -287,11 +287,11 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_client_messages_redelivered_total":
+		case "machmqtt_client_messages_redelivered_total":
 			m.MsgsRedelivered = parseInt(value)
 
 		// --- Server messages (broker ↔ NATS) ---
-		case name == "machmqtt_server_messages_published_total":
+		case "machmqtt_server_messages_published_total":
 			switch extractLabel(line, "qos") {
 			case "0":
 				m.ServerPublishedQoS0 = parseInt(value)
@@ -302,7 +302,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_server_messages_consumed_total":
+		case "machmqtt_server_messages_consumed_total":
 			switch extractLabel(line, "qos") {
 			case "0":
 				m.ServerConsumedQoS0 = parseInt(value)
@@ -315,9 +315,9 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			}
 
 		// --- Will (Last-Will-and-Testament) ---
-		case name == "machmqtt_will_published_total":
+		case "machmqtt_will_published_total":
 			m.WillPublished = parseInt(value)
-		case name == "machmqtt_will_dropped_total":
+		case "machmqtt_will_dropped_total":
 			switch extractLabel(line, "reason") {
 			case "queue_full":
 				m.WillDroppedQueueFull = parseInt(value)
@@ -330,7 +330,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_will_suppressed_total":
+		case "machmqtt_will_suppressed_total":
 			switch extractLabel(line, "reason") {
 			case "reconnected":
 				m.WillSuppressedReconnect = parseInt(value)
@@ -339,21 +339,21 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_will_pending":
+		case "machmqtt_will_pending":
 			m.WillPending = parseInt(value)
-		case name == "machmqtt_will_retry_pending":
+		case "machmqtt_will_retry_pending":
 			m.WillRetryPending = parseInt(value)
-		case name == "machmqtt_client_messages_redelivery_suppressed_total":
+		case "machmqtt_client_messages_redelivery_suppressed_total":
 			m.MsgsRedeliverySuppressed = parseInt(value)
-		case name == "machmqtt_client_messages_dropped_before_connack_total":
+		case "machmqtt_client_messages_dropped_before_connack_total":
 			m.MsgsDroppedBeforeConnack = parseInt(value)
-		case name == "machmqtt_client_messages_redelivery_foreign_packet_id_total":
+		case "machmqtt_client_messages_redelivery_foreign_packet_id_total":
 			m.MsgsRedeliveryForeignPacketID = parseInt(value)
-		case name == "machmqtt_retained_delivery_truncated_total":
+		case "machmqtt_retained_delivery_truncated_total":
 			m.RetainedDeliveryTruncated = parseInt(value)
-		case name == "machmqtt_max_connections":
+		case "machmqtt_max_connections":
 			m.MaxConnections = parseInt(value)
-		case name == "machmqtt_will_persist_failed_total":
+		case "machmqtt_will_persist_failed_total":
 			switch extractLabel(line, "reason") {
 			case "write_failed":
 				m.WillPersistFailedWrite = parseInt(value)
@@ -362,7 +362,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_retain_persist_failed_total":
+		case "machmqtt_retain_persist_failed_total":
 			switch extractLabel(line, "op") {
 			case "put":
 				m.RetainPersistFailedPut = parseInt(value)
@@ -373,59 +373,59 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			}
 
 		// --- Protocol ops ---
-		case name == "machmqtt_subscriptions_total":
+		case "machmqtt_subscriptions_total":
 			m.Subscribes = parseInt(value)
-		case name == "machmqtt_unsubscriptions_total":
+		case "machmqtt_unsubscriptions_total":
 			m.Unsubscribes = parseInt(value)
-		case name == "machmqtt_keepalive_timeouts_total":
+		case "machmqtt_keepalive_timeouts_total":
 			m.KeepaliveTimeouts = parseInt(value)
-		case name == "machmqtt_pingreq_rate_limited_total":
+		case "machmqtt_pingreq_rate_limited_total":
 			m.PingreqRateLimited = parseInt(value)
 
 		// --- NATS connection ---
-		case name == "machmqtt_nats_disconnects_total":
+		case "machmqtt_nats_disconnects_total":
 			m.NATSDisconnects = parseInt(value)
-		case name == "machmqtt_nats_reconnects_total":
+		case "machmqtt_nats_reconnects_total":
 			m.NATSReconnects = parseInt(value)
-		case name == "machmqtt_nats_slow_consumer_total":
+		case "machmqtt_nats_slow_consumer_total":
 			m.NATSSlowConsumer = parseInt(value)
 
 		// --- Reliability ---
-		case name == "machmqtt_panics_recovered_total":
+		case "machmqtt_panics_recovered_total":
 			m.PanicsRecovered = parseInt(value)
-		case name == "machmqtt_hook_panics_total":
+		case "machmqtt_hook_panics_total":
 			m.HookPanics = parseInt(value)
 		// Ungated families: the broker emits these regardless of bridge state, so
 		// unlike the block above they must not imply BridgeUp.
-		case name == "machmqtt_subscribe_consumer_failures_total":
+		case "machmqtt_subscribe_consumer_failures_total":
 			m.SubscribeConsumerFailures = parseInt(value)
-		case name == "machmqtt_subscribe_consumer_retries_total":
+		case "machmqtt_subscribe_consumer_retries_total":
 			m.SubscribeConsumerRetries = parseInt(value)
-		case name == "machmqtt_consumers_awaiting_reattach":
+		case "machmqtt_consumers_awaiting_reattach":
 			m.ConsumersAwaitingReattach = parseInt(value)
-		case name == "machmqtt_reattach_sweep_duration_ms":
+		case "machmqtt_reattach_sweep_duration_ms":
 			m.ReattachSweepDurationMs = parseInt(value)
 		// 0/1 state gauges: a parsed 0 is a reported value, not an absent one.
-		case name == "machmqtt_nats_connected":
+		case "machmqtt_nats_connected":
 			m.NATSConnected = parseInt(value)
-		case name == "machmqtt_jetstream_degraded":
+		case "machmqtt_jetstream_degraded":
 			m.JetStreamDegraded = parseInt(value)
-		case name == "machmqtt_jetstream_available":
+		case "machmqtt_jetstream_available":
 			// LIVE 0/1 gauge (state), unlike the _transitions counter below.
 			m.JetStreamAvailable = parseInt(value)
-		case name == "machmqtt_nats_server_version_supported":
+		case "machmqtt_nats_server_version_supported":
 			supported := parseInt(value)
 			m.NATSServerVersionSupported = &supported
-		case name == "machmqtt_nats_stream_max_consumers":
+		case "machmqtt_nats_stream_max_consumers":
 			if stream := extractLabel(line, "stream"); stream != "" {
 				if m.NATSStreamMaxConsumers == nil {
 					m.NATSStreamMaxConsumers = map[string]int64{}
 				}
 				m.NATSStreamMaxConsumers[stream] = parseInt(value)
 			}
-		case name == "machmqtt_jetstream_transitions_total":
+		case "machmqtt_jetstream_transitions_total":
 			m.JetStreamTransitions = parseInt(value)
-		case name == "machmqtt_will_stale_clear_total":
+		case "machmqtt_will_stale_clear_total":
 			// Labeled by outcome; no unlabeled total is emitted.
 			switch extractLabel(line, "outcome") {
 			case "issued":
@@ -435,21 +435,21 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_shared_consumer_recreated_total":
+		case "machmqtt_shared_consumer_recreated_total":
 			m.SharedConsumerRecreated = parseInt(value)
-		case name == "machmqtt_consumer_deleted_under_consume_total":
+		case "machmqtt_consumer_deleted_under_consume_total":
 			m.ConsumerDeletedUnderConsume = parseInt(value)
-		case name == "machmqtt_hook_vetoes_total":
+		case "machmqtt_hook_vetoes_total":
 			m.HookVetoes = parseInt(value)
-		case name == "machmqtt_sys_tree_published_total":
+		case "machmqtt_sys_tree_published_total":
 			m.SysTreePublished = parseInt(value)
-		case name == "machmqtt_sys_publish_blocked_total":
+		case "machmqtt_sys_publish_blocked_total":
 			m.SysPublishBlocked = parseInt(value)
-		case name == "machmqtt_publish_refused_topic_total":
+		case "machmqtt_publish_refused_topic_total":
 			m.PublishRefusedTopic = parseInt(value)
-		case name == "machmqtt_topic_levels_exceeded_total":
+		case "machmqtt_topic_levels_exceeded_total":
 			m.TopicLevelsExceeded = parseInt(value)
-		case name == "machmqtt_publish_rejected_state_total":
+		case "machmqtt_publish_rejected_state_total":
 			// machmqtt emits only per-state labeled series; sum them into the
 			// total and also keep each state distinct.
 			v := parseInt(value)
@@ -468,7 +468,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_publish_rejected_qos_total":
+		case "machmqtt_publish_rejected_qos_total":
 			switch extractLabel(line, "qos") {
 			case "0":
 				m.PublishRejectedQoS0 = parseInt(value)
@@ -481,19 +481,19 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_tls_handshake_failures_total":
+		case "machmqtt_tls_handshake_failures_total":
 			m.TLSHandshakeFailures = parseInt(value)
-		case name == "machmqtt_proxy_protocol_errors_total":
+		case "machmqtt_proxy_protocol_errors_total":
 			m.ProxyProtocolErrors = parseInt(value)
-		case name == "machmqtt_ws_upgrade_failures_total":
+		case "machmqtt_ws_upgrade_failures_total":
 			m.WSUpgradeFailures = parseInt(value)
-		case name == "machmqtt_ws_protocol_violations_total":
+		case "machmqtt_ws_protocol_violations_total":
 			m.WSProtocolViolations = parseInt(value)
-		case name == "machmqtt_flowcontrol_overflow_total":
+		case "machmqtt_flowcontrol_overflow_total":
 			m.FlowcontrolOverflow = parseInt(value)
-		case name == "machmqtt_credential_expiry_disconnects_total":
+		case "machmqtt_credential_expiry_disconnects_total":
 			m.CredentialExpiryDisconnects = parseInt(value)
-		case name == "machmqtt_mtls_identity_fallback_total":
+		case "machmqtt_mtls_identity_fallback_total":
 			switch extractLabel(line, "reason") {
 			case "license":
 				m.MTLSIdentityFallbackLicense = parseInt(value)
@@ -504,24 +504,24 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_otel_histogram_skew_clamped_total":
+		case "machmqtt_otel_histogram_skew_clamped_total":
 			m.OTelHistogramSkewClamped = parseInt(value)
 
 		// --- Durability / DLQ ---
 		// QoS2ServerPublishFailed is the PUBREL-stage failure only; store-time
 		// QoS 2 failures land in server_publish_failed_total{qos="2"} and
 		// server_publish_dropped_total, so the counters never double-count.
-		case name == "machmqtt_qos2_server_publish_failed_total":
+		case "machmqtt_qos2_server_publish_failed_total":
 			m.QoS2ServerPublishFailed = parseInt(value)
-		case name == "machmqtt_qos1_client_send_failed_total":
+		case "machmqtt_qos1_client_send_failed_total":
 			m.QoS1ClientSendFailed = parseInt(value)
-		case name == "machmqtt_qos2_client_send_failed_total":
+		case "machmqtt_qos2_client_send_failed_total":
 			m.QoS2ClientSendFailed = parseInt(value)
-		case name == "machmqtt_qos2_sync_persist_failed_total":
+		case "machmqtt_qos2_sync_persist_failed_total":
 			m.QoS2SyncPersistFailed = parseInt(value)
-		case name == "machmqtt_qos2_await_rel_expired_total":
+		case "machmqtt_qos2_await_rel_expired_total":
 			m.QoS2AwaitRelExpired = parseInt(value)
-		case name == "machmqtt_server_publish_failed_total":
+		case "machmqtt_server_publish_failed_total":
 			switch extractLabel(line, "qos") {
 			case "0":
 				m.ServerPublishFailedQoS0 = parseInt(value)
@@ -532,133 +532,133 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_qos0_messages_shed_total":
+		case "machmqtt_qos0_messages_shed_total":
 			m.QoS0MessagesShed = parseInt(value)
-		case name == "machmqtt_oversized_dropped_total":
+		case "machmqtt_oversized_dropped_total":
 			m.OversizedDropped = parseInt(value)
-		case name == "machmqtt_publish_outage_disconnects_total":
+		case "machmqtt_publish_outage_disconnects_total":
 			m.PublishOutageDisconnects = parseInt(value)
-		case name == "machmqtt_server_publish_dropped_total":
+		case "machmqtt_server_publish_dropped_total":
 			m.ServerPublishDropped = parseInt(value)
-		case name == "machmqtt_messages_dead_lettered_total":
+		case "machmqtt_messages_dead_lettered_total":
 			m.MessagesDeadLettered = parseInt(value)
-		case name == "machmqtt_poison_messages_terminated_total":
+		case "machmqtt_poison_messages_terminated_total":
 			m.PoisonMessagesTerminated = parseInt(value)
-		case name == "machmqtt_dead_letter_write_failed_total":
+		case "machmqtt_dead_letter_write_failed_total":
 			m.DeadLetterWriteFailed = parseInt(value)
-		case name == "machmqtt_outbound_queue_dropped_total":
+		case "machmqtt_outbound_queue_dropped_total":
 			m.OutboundQueueDropped = parseInt(value)
-		case name == "machmqtt_outbound_evictions_total":
+		case "machmqtt_outbound_evictions_total":
 			m.OutboundEvictions = parseInt(value)
-		case name == "machmqtt_outbound_stall_evictions_total":
+		case "machmqtt_outbound_stall_evictions_total":
 			m.OutboundStallEvictions = parseInt(value)
-		case name == "machmqtt_outbound_over_ceiling_sweeps_total":
+		case "machmqtt_outbound_over_ceiling_sweeps_total":
 			m.OutboundOverCeilingSweeps = parseInt(value)
-		case name == "machmqtt_outbound_evict_no_candidate_sweeps_total":
+		case "machmqtt_outbound_evict_no_candidate_sweeps_total":
 			m.OutboundEvictNoCandidateSweeps = parseInt(value)
-		case name == "machmqtt_outbound_stalled_connections":
+		case "machmqtt_outbound_stalled_connections":
 			m.OutboundStalledConns = parseInt(value)
-		case name == "machmqtt_outbound_bytes":
+		case "machmqtt_outbound_bytes":
 			m.OutboundBytes = parseInt(value)
-		case name == "machmqtt_bytes_received_total":
+		case "machmqtt_bytes_received_total":
 			m.InboundBytes = parseInt(value)
-		case name == "machmqtt_bytes_sent_total":
+		case "machmqtt_bytes_sent_total":
 			m.BytesSent = parseInt(value)
-		case name == "machmqtt_retained_verify_failures_total":
+		case "machmqtt_retained_verify_failures_total":
 			m.RetainVerifyFailures = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_will_verify_failures_total":
+		case "machmqtt_will_verify_failures_total":
 			m.WillVerifyFailures = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_session_verify_failures_total":
+		case "machmqtt_session_verify_failures_total":
 			m.SessionVerifyFailures = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_session_unsigned_accepted_total":
+		case "machmqtt_session_unsigned_accepted_total":
 			m.SessionUnsignedAccepted = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_session_signing_key_present":
+		case "machmqtt_session_signing_key_present":
 			m.SessionSigningKeyPresent = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_session_signing_required":
+		case "machmqtt_session_signing_required":
 			m.SessionSigningRequired = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_subscribe_flush_failures_total":
+		case "machmqtt_subscribe_flush_failures_total":
 			m.SubscribeFlushFailures = parseInt(value)
 			m.BridgeUp = true
 
 		// --- Capacity & memory gauges ---
-		case name == "machmqtt_retained_messages":
+		case "machmqtt_retained_messages":
 			m.RetainedMessages = parseInt(value)
-		case name == "machmqtt_inflight_out_messages":
+		case "machmqtt_inflight_out_messages":
 			m.InflightOutMessages = parseInt(value)
-		case name == "machmqtt_subscriptions_active":
+		case "machmqtt_subscriptions_active":
 			m.SubscriptionsActive = parseInt(value)
 
 		// --- Bridge / pool health ---
-		case name == "machmqtt_pool_slot_connected":
+		case "machmqtt_pool_slot_connected":
 			m.PoolSlotConnected = parseInt(value)
-		case name == "machmqtt_pool_slot_rebuilds_total":
+		case "machmqtt_pool_slot_rebuilds_total":
 			m.PoolSlotRebuilds = parseInt(value)
 
 		// --- NATS connection pool (machmqtt_pool_*) ---
 		// The per-slot trio is emitted only while the pool has sampled slots, so
 		// the aggregate gauges alone are enough to establish the sub-object.
-		case name == "machmqtt_pool_size":
+		case "machmqtt_pool_size":
 			pool.Size = parseInt(value)
 			poolSeen = true
-		case name == "machmqtt_pool_buffered_bytes":
+		case "machmqtt_pool_buffered_bytes":
 			pool.BufferedBytes = parseInt(value)
 			poolSeen = true
-		case name == "machmqtt_pool_buffered_bytes_max":
+		case "machmqtt_pool_buffered_bytes_max":
 			pool.BufferedBytesMax = parseInt(value)
 			poolSeen = true
-		case name == "machmqtt_pool_slot_buffered_bytes":
+		case "machmqtt_pool_slot_buffered_bytes":
 			poolSlot(line).BufferedBytes = parseInt(value)
 			poolSeen = true
-		case name == "machmqtt_pool_slot_out_msgs_total":
+		case "machmqtt_pool_slot_out_msgs_total":
 			poolSlot(line).OutMsgs = parseInt(value)
 			poolSeen = true
-		case name == "machmqtt_pool_slot_in_msgs_total":
+		case "machmqtt_pool_slot_in_msgs_total":
 			poolSlot(line).InMsgs = parseInt(value)
 			poolSeen = true
 
 		// --- I/O reactor diagnostics (machmqtt_reactor_*) ---
-		case name == "machmqtt_reactor_task_queue_depth":
+		case "machmqtt_reactor_task_queue_depth":
 			reactor.TaskQueueDepth = parseInt(value)
 			m.Reactor = &reactor
-		case name == "machmqtt_reactor_task_queue_depth_max":
+		case "machmqtt_reactor_task_queue_depth_max":
 			reactor.TaskQueueDepthMax = parseInt(value)
 			m.Reactor = &reactor
-		case name == "machmqtt_reactor_loop_panics_total":
+		case "machmqtt_reactor_loop_panics_total":
 			reactor.LoopPanics = parseInt(value)
 			m.Reactor = &reactor
-		case name == "machmqtt_reactor_read_continuations_total":
+		case "machmqtt_reactor_read_continuations_total":
 			reactor.ReadContinuations = parseInt(value)
 			m.Reactor = &reactor
-		case name == "machmqtt_reactor_write_backpressure_total":
+		case "machmqtt_reactor_write_backpressure_total":
 			reactor.WriteBackpressure = parseInt(value)
 			m.Reactor = &reactor
-		case name == "machmqtt_reactor_feed_write_overflows_total":
+		case "machmqtt_reactor_feed_write_overflows_total":
 			reactor.FeedWriteOverflows = parseInt(value)
 			m.Reactor = &reactor
-		case name == "machmqtt_reactor_feed_read_overflows_total":
+		case "machmqtt_reactor_feed_read_overflows_total":
 			reactor.FeedReadOverflows = parseInt(value)
 			m.Reactor = &reactor
-		case name == "machmqtt_reactor_loop_deaths_total":
+		case "machmqtt_reactor_loop_deaths_total":
 			reactor.LoopDeaths = parseInt(value)
 			m.Reactor = &reactor
-		case name == "machmqtt_reactor_registered_slots":
+		case "machmqtt_reactor_registered_slots":
 			reactor.RegisteredSlots = parseInt(value)
 			m.Reactor = &reactor
-		case name == "machmqtt_reactor_stale_events_total":
+		case "machmqtt_reactor_stale_events_total":
 			reactor.StaleEvents = parseInt(value)
 			m.Reactor = &reactor
 
-		case name == "machmqtt_bridge_primary_rebuilds_total":
+		case "machmqtt_bridge_primary_rebuilds_total":
 			m.BridgePrimaryRebuilds = parseInt(value)
-		case name == "machmqtt_bridge_rebuilds_degraded_total":
+		case "machmqtt_bridge_rebuilds_degraded_total":
 			m.BridgeRebuildsDegraded = parseInt(value)
-		case name == "machmqtt_bridge_consumer_reattach_total":
+		case "machmqtt_bridge_consumer_reattach_total":
 			switch extractLabel(line, "result") {
 			case "reattached":
 				m.BridgeConsumerReattached = parseInt(value)
@@ -671,9 +671,9 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			}
 
 		// --- Throttling & ACL ---
-		case name == "machmqtt_aggregate_publish_limit_msgs_per_sec":
+		case "machmqtt_aggregate_publish_limit_msgs_per_sec":
 			m.AggregatePublishLimit = parseInt(value)
-		case name == "machmqtt_publish_throttled_total":
+		case "machmqtt_publish_throttled_total":
 			switch extractLabel(line, "scope") {
 			case "per_client":
 				m.PublishThrottledPerClient = parseInt(value)
@@ -682,7 +682,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
-		case name == "machmqtt_acl_denied_total":
+		case "machmqtt_acl_denied_total":
 			switch extractLabel(line, "action") {
 			case "publish":
 				m.ACLDeniedPublish = parseInt(value)
@@ -694,22 +694,22 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 
 		// --- Cluster counters (the whole group is absent unless clustering is
 		// enabled, which is what ClusterEnabled records) ---
-		case name == "machmqtt_cluster_inspect_timeouts_total":
+		case "machmqtt_cluster_inspect_timeouts_total":
 			m.ClusterInspectTimeouts = parseInt(value)
 			m.ClusterEnabled = true
-		case name == "machmqtt_cluster_takeover_dropped_total":
+		case "machmqtt_cluster_takeover_dropped_total":
 			m.ClusterTakeoverDropped = parseInt(value)
 			m.ClusterEnabled = true
-		case name == "machmqtt_cluster_takeover_order_skew_total":
+		case "machmqtt_cluster_takeover_order_skew_total":
 			m.ClusterTakeoverOrderSkew = parseInt(value)
 			m.ClusterEnabled = true
-		case name == "machmqtt_cluster_heartbeat_publish_failures_total":
+		case "machmqtt_cluster_heartbeat_publish_failures_total":
 			m.ClusterHeartbeatPublishFailures = parseInt(value)
 			m.ClusterEnabled = true
 
 		// Per-source cluster HMAC verification failures. Source IDs can embed
 		// client-derived strings, so the label value arrives escaped.
-		case name == "machmqtt_cluster_hmac_failures_total":
+		case "machmqtt_cluster_hmac_failures_total":
 			if src := extractLabel(line, "source_instance_id"); src != "" {
 				m.ClusterHMACFailures = append(m.ClusterHMACFailures,
 					MQTTHMACFailure{SourceInstanceID: src, Count: parseInt(value)})
@@ -717,63 +717,63 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			}
 
 		// --- Session-ownership lease (epoch-fenced cluster takeover) ---
-		case name == "machmqtt_cluster_lease_acquired_total":
+		case "machmqtt_cluster_lease_acquired_total":
 			m.ClusterLeaseAcquired = parseInt(value)
 			m.ClusterEnabled = true
-		case name == "machmqtt_cluster_lease_transferred_total":
+		case "machmqtt_cluster_lease_transferred_total":
 			m.ClusterLeaseTransferred = parseInt(value)
 			m.ClusterEnabled = true
-		case name == "machmqtt_cluster_lease_reclaimed_total":
+		case "machmqtt_cluster_lease_reclaimed_total":
 			m.ClusterLeaseReclaimed = parseInt(value)
 			m.ClusterEnabled = true
-		case name == "machmqtt_cluster_lease_conflicts_total":
+		case "machmqtt_cluster_lease_conflicts_total":
 			m.ClusterLeaseConflicts = parseInt(value)
 			m.ClusterEnabled = true
-		case name == "machmqtt_cluster_lease_watcher_kicks_total":
+		case "machmqtt_cluster_lease_watcher_kicks_total":
 			m.ClusterLeaseWatcherKicks = parseInt(value)
 			m.ClusterEnabled = true
-		case name == "machmqtt_cluster_lease_revision_regressions_total":
+		case "machmqtt_cluster_lease_revision_regressions_total":
 			m.ClusterLeaseRevisionRegressions = parseInt(value)
 			m.ClusterEnabled = true
-		case name == "machmqtt_cluster_lease_release_failed_total":
+		case "machmqtt_cluster_lease_release_failed_total":
 			m.ClusterLeaseReleaseFailed = parseInt(value)
 			m.ClusterEnabled = true
-		case name == "machmqtt_cluster_owned_leases":
+		case "machmqtt_cluster_owned_leases":
 			m.ClusterOwnedLeases = parseInt(value)
 			m.ClusterEnabled = true
-		case name == "machmqtt_session_fencing_rejected_total":
+		case "machmqtt_session_fencing_rejected_total":
 			m.SessionFencingRejected = parseInt(value)
 			m.SessionsUp = true
 
 		// --- Queue backpressure ---
-		case name == "machmqtt_worker_pool_queue_depth":
+		case "machmqtt_worker_pool_queue_depth":
 			m.WorkerPoolQueueDepth = parseInt(value)
-		case name == "machmqtt_op_queue_depth":
+		case "machmqtt_op_queue_depth":
 			m.OpQueueDepth = parseInt(value)
-		case name == "machmqtt_op_queue_bytes":
+		case "machmqtt_op_queue_bytes":
 			m.OpQueueBytes = parseInt(value)
-		case name == "machmqtt_op_suspended_conns":
+		case "machmqtt_op_suspended_conns":
 			m.OpSuspendedConns = parseInt(value)
 		// The shed counters carry the broker's own suffixes: two of the three
 		// families already end in "bytes"/"depth" and still take the counter
 		// "_total", hence the doubled tail on op_shed_qos0_total_bytes_total.
-		case name == "machmqtt_op_shed_qos0_per_conn_bytes_total":
+		case "machmqtt_op_shed_qos0_per_conn_bytes_total":
 			m.OpShedQoS0PerConnBytes = parseInt(value)
-		case name == "machmqtt_op_shed_qos0_total_bytes_total":
+		case "machmqtt_op_shed_qos0_total_bytes_total":
 			m.OpShedQoS0TotalBytes = parseInt(value)
-		case name == "machmqtt_op_shed_qos0_depth_total":
+		case "machmqtt_op_shed_qos0_depth_total":
 			m.OpShedQoS0Depth = parseInt(value)
-		case name == "machmqtt_op_dispatch_batches_total":
+		case "machmqtt_op_dispatch_batches_total":
 			m.OpDispatchBatches = parseInt(value)
-		case name == "machmqtt_op_dispatch_messages_total":
+		case "machmqtt_op_dispatch_messages_total":
 			m.OpDispatchMessages = parseInt(value)
-		case name == "machmqtt_op_suspend_events_total":
+		case "machmqtt_op_suspend_events_total":
 			m.OpSuspendEvents = parseInt(value)
-		case name == "machmqtt_op_pool_queue_depth":
+		case "machmqtt_op_pool_queue_depth":
 			m.OpPoolQueueDepth = parseInt(value)
-		case name == "machmqtt_op_pool_rejected_total":
+		case "machmqtt_op_pool_rejected_total":
 			m.OpPoolRejected = parseInt(value)
-		case name == "machmqtt_op_queue_dropped_total":
+		case "machmqtt_op_queue_dropped_total":
 			// machmqtt emits only per-reason labeled series; sum them into the
 			// total and also keep each reason distinct.
 			v := parseInt(value)
@@ -795,44 +795,44 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 				m.captureUncurated(name, line, value, help)
 			}
 
-		case name == "machmqtt_drain_ack_unwritable_total":
+		case "machmqtt_drain_ack_unwritable_total":
 			m.DrainAckUnwritable = parseInt(value)
 
 		// --- Session / consumer persistence (the four consumer/session families
 		// below are absent unless the bridge is up, which is what BridgeUp
 		// records; the persist-failure family gates on the session store) ---
-		case name == "machmqtt_consumer_seq_map_entries":
+		case "machmqtt_consumer_seq_map_entries":
 			m.ConsumerSeqMapEntries = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_consumer_deletes_dropped_total":
+		case "machmqtt_consumer_deletes_dropped_total":
 			m.ConsumerDeletesDropped = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_consumer_delete_races_total":
+		case "machmqtt_consumer_delete_races_total":
 			m.ConsumerDeleteRaces = parseInt(value)
 			m.BridgeUp = true
 		// A gauge, so no _total suffix and the value may fall as sessions migrate
 		// off the pre-1.2.0 consumer names.
-		case name == "machmqtt_legacy_named_consumers":
+		case "machmqtt_legacy_named_consumers":
 			m.LegacyNamedConsumers = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_jetstream_api_errors":
+		case "machmqtt_jetstream_api_errors":
 			m.JetStreamAPIErrors = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_jetstream_api_requests":
+		case "machmqtt_jetstream_api_requests":
 			m.JetStreamAPIRequests = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_jetstream_health_probe_failures_total":
+		case "machmqtt_jetstream_health_probe_failures_total":
 			m.JetStreamHealthProbeFailures = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_stream_ensure_retries_total":
+		case "machmqtt_stream_ensure_retries_total":
 			m.StreamEnsureRetries = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_stream_ensure_stalls_total":
+		case "machmqtt_stream_ensure_stalls_total":
 			m.StreamEnsureStalls = parseInt(value)
 			m.BridgeUp = true
 		// One family, split by path: sync_connect is the clean-start path whose
 		// increments are CONNECTs refused 0x88; async_death is log-only.
-		case name == "machmqtt_session_qos2_purge_failures_total":
+		case "machmqtt_session_qos2_purge_failures_total":
 			switch extractLabel(line, "path") {
 			case "sync_connect":
 				m.SessionQoS2PurgeFailuresSyncConnect = parseInt(value)
@@ -842,10 +842,10 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 				m.captureUncurated(name, line, value, help)
 			}
 			m.BridgeUp = true
-		case name == "machmqtt_session_deletes_dropped_total":
+		case "machmqtt_session_deletes_dropped_total":
 			m.SessionDeletesDropped = parseInt(value)
 			m.BridgeUp = true
-		case name == "machmqtt_session_persist_failed_total":
+		case "machmqtt_session_persist_failed_total":
 			switch extractLabel(line, "reason") {
 			case "write_failed":
 				m.SessionPersistFailedWriteFailed = parseInt(value)
@@ -859,13 +859,13 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			m.SessionsUp = true
 
 		// --- Reliability extras ---
-		case name == "machmqtt_tls_cert_reload_failures_total":
+		case "machmqtt_tls_cert_reload_failures_total":
 			m.TLSCertReloadFailures = parseInt(value)
-		case name == "machmqtt_oauth2_jwks_fetch_failures_total":
+		case "machmqtt_oauth2_jwks_fetch_failures_total":
 			m.OAuth2JWKSFetchFailures = parseInt(value)
-		case name == "machmqtt_oauth2_token_cache_evictions_total":
+		case "machmqtt_oauth2_token_cache_evictions_total":
 			m.OAuth2TokenCacheEvictions = parseInt(value)
-		case name == "machmqtt_audit_write_failures_total":
+		case "machmqtt_audit_write_failures_total":
 			m.AuditWriteFailures = parseInt(value)
 
 		// --- License manager (machmqtt_license_*; absent as a group when no
@@ -873,138 +873,138 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		// above are core metrics and are NOT part of this group. HasExpiry is
 		// inferred from the expires_timestamp family, which the broker emits
 		// only for a license that has an expiry. ---
-		case name == "machmqtt_license_valid":
+		case "machmqtt_license_valid":
 			lic.Valid = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_status":
+		case "machmqtt_license_status":
 			lic.Status = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_expires_timestamp":
+		case "machmqtt_license_expires_timestamp":
 			lic.ExpiresTimestamp = parseInt(value)
 			lic.HasExpiry = true
 			m.License = &lic
-		case name == "machmqtt_license_connections_limit":
+		case "machmqtt_license_connections_limit":
 			lic.ConnectionsLimit = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_connections_global":
+		case "machmqtt_license_connections_global":
 			lic.ConnectionsGlobal = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_max_qos":
+		case "machmqtt_license_max_qos":
 			lic.MaxQoS = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_instances":
+		case "machmqtt_license_instances":
 			lic.Instances = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_degraded":
+		case "machmqtt_license_degraded":
 			lic.Degraded = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_block_confirmed":
+		case "machmqtt_license_block_confirmed":
 			lic.BlockConfirmed = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_capacity_clamped":
+		case "machmqtt_license_capacity_clamped":
 			lic.CapacityClamped = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_clamp_floor":
+		case "machmqtt_license_clamp_floor":
 			lic.ClampFloor = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_peer_discrepancy":
+		case "machmqtt_license_peer_discrepancy":
 			lic.PeerDiscrepancy = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_permission_violations_total":
+		case "machmqtt_license_permission_violations_total":
 			lic.PermissionViolations = parseInt(value)
 			m.License = &lic
-		case name == "machmqtt_license_heartbeat_publish_failures_total":
+		case "machmqtt_license_heartbeat_publish_failures_total":
 			lic.HeartbeatPublishFailures = parseInt(value)
 			m.License = &lic
 
 		// --- JetStream / consumer gauges ---
-		case name == "machmqtt_session_write_behind_depth":
+		case "machmqtt_session_write_behind_depth":
 			m.SessionWriteBehindDepth = parseInt(value)
-		case name == "machmqtt_consumer_pending_messages":
+		case "machmqtt_consumer_pending_messages":
 			m.ConsumerPendingMessages = parseInt(value)
-		case name == "machmqtt_stalled_consumers":
+		case "machmqtt_stalled_consumers":
 			m.StalledConsumers = parseInt(value)
 
 		// --- Histograms (count + sum only; _bucket lines are ignored) ---
 		// Exact-name match avoids accidentally matching _bucket{le=...} lines.
-		case name == "machmqtt_publish_latency_seconds_count":
+		case "machmqtt_publish_latency_seconds_count":
 			m.PublishLatencyCount = parseInt(value)
-		case name == "machmqtt_publish_latency_seconds_sum":
+		case "machmqtt_publish_latency_seconds_sum":
 			m.PublishLatencySumSeconds = parseFloat(value)
-		case name == "machmqtt_auth_duration_seconds_count":
+		case "machmqtt_auth_duration_seconds_count":
 			m.AuthDurationCount = parseInt(value)
-		case name == "machmqtt_auth_duration_seconds_sum":
+		case "machmqtt_auth_duration_seconds_sum":
 			m.AuthDurationSumSeconds = parseFloat(value)
-		case name == "machmqtt_auth_webhook_duration_seconds_count":
+		case "machmqtt_auth_webhook_duration_seconds_count":
 			m.AuthWebhookDurationCount = parseInt(value)
-		case name == "machmqtt_auth_webhook_duration_seconds_sum":
+		case "machmqtt_auth_webhook_duration_seconds_sum":
 			m.AuthWebhookDurationSumSeconds = parseFloat(value)
-		case name == "machmqtt_jetstream_publish_duration_seconds_count":
+		case "machmqtt_jetstream_publish_duration_seconds_count":
 			m.JSPublishDurationCount = parseInt(value)
-		case name == "machmqtt_jetstream_publish_duration_seconds_sum":
+		case "machmqtt_jetstream_publish_duration_seconds_sum":
 			m.JSPublishDurationSumSeconds = parseFloat(value)
-		case name == "machmqtt_qos2_sync_persist_duration_seconds_count":
+		case "machmqtt_qos2_sync_persist_duration_seconds_count":
 			m.QoS2SyncPersistDurationCount = parseInt(value)
-		case name == "machmqtt_qos2_sync_persist_duration_seconds_sum":
+		case "machmqtt_qos2_sync_persist_duration_seconds_sum":
 			m.QoS2SyncPersistDurationSumSeconds = parseFloat(value)
-		case name == "machmqtt_subscribe_duration_seconds_count":
+		case "machmqtt_subscribe_duration_seconds_count":
 			m.SubscribeDurationCount = parseInt(value)
-		case name == "machmqtt_subscribe_duration_seconds_sum":
+		case "machmqtt_subscribe_duration_seconds_sum":
 			m.SubscribeDurationSumSeconds = parseFloat(value)
-		case name == "machmqtt_dispatch_wait_seconds_count":
+		case "machmqtt_dispatch_wait_seconds_count":
 			m.DispatchWaitCount = parseInt(value)
-		case name == "machmqtt_dispatch_wait_seconds_sum":
+		case "machmqtt_dispatch_wait_seconds_sum":
 			m.DispatchWaitSumSeconds = parseFloat(value)
-		case name == "machmqtt_tls_handshake_duration_seconds_count":
+		case "machmqtt_tls_handshake_duration_seconds_count":
 			m.TLSHandshakeDurationCount = parseInt(value)
-		case name == "machmqtt_tls_handshake_duration_seconds_sum":
+		case "machmqtt_tls_handshake_duration_seconds_sum":
 			m.TLSHandshakeDurationSumSeconds = parseFloat(value)
-
-		// Histogram bucket series. The exposition renders CUMULATIVE counts, so
-		// they are accumulated as scraped and differenced back to the raw
-		// per-bucket counts the push path carries once the body is consumed.
-		case strings.HasSuffix(name, "_bucket"):
-			if arr := m.histBuckets(strings.TrimSuffix(name, "_bucket")); arr != nil {
-				if i := histBucketIndex(extractLabel(line, "le")); i >= 0 {
-					arr[i] = parseInt(value)
-				}
-			}
 
 		// --- Process resources ---
 		// Both read -1 when the value could not be sampled, which parseInt
 		// preserves; ProcessMaxFDs reads 0 for unlimited.
-		case name == "machmqtt_process_open_fds":
+		case "machmqtt_process_open_fds":
 			m.ProcessOpenFDs = parseInt(value)
-		case name == "machmqtt_process_max_fds":
+		case "machmqtt_process_max_fds":
 			m.ProcessMaxFDs = parseInt(value)
 
 		// --- Go runtime ---
-		case name == "machmqtt_go_goroutines":
+		case "machmqtt_go_goroutines":
 			m.GoGoroutines = parseInt(value)
-		case name == "machmqtt_go_heap_inuse_bytes":
+		case "machmqtt_go_heap_inuse_bytes":
 			m.GoHeapInuseBytes = parseInt(value)
-		case name == "machmqtt_go_alloc_bytes_total":
+		case "machmqtt_go_alloc_bytes_total":
 			m.GoAllocBytesTotal = parseInt(value)
-		case name == "machmqtt_go_gc_cycles_total":
+		case "machmqtt_go_gc_cycles_total":
 			m.GoGCCycles = parseInt(value)
-		case name == "machmqtt_go_gc_pause_ns_total":
+		case "machmqtt_go_gc_pause_ns_total":
 			m.GoGCPauseNsTotal = parseInt(value)
 
 		// --- Instance identity ---
-		case name == "machmqtt_instance_info":
+		case "machmqtt_instance_info":
 			m.InstanceID = extractLabel(line, "instance_id")
 
 		// --- Operator drain state ---
-		case name == "machmqtt_drained":
+		case "machmqtt_drained":
 			m.Drained = parseInt(value)
 
-		// Anything else in the broker's namespace is a metric this build has no
-		// curated field for — capture it verbatim (name plus label block) so it
-		// is visible immediately rather than silently dropped. Unknown histogram
-		// bucket series were already swallowed by the _bucket case above, and
-		// non-machmqtt families (a proxy's own metrics, say) stay ignored.
 		default:
-			if strings.HasPrefix(name, "machmqtt_") {
+			switch {
+			// Histogram bucket series. The exposition renders CUMULATIVE counts, so
+			// they are accumulated as scraped and differenced back to the raw
+			// per-bucket counts the push path carries once the body is consumed.
+			// Unknown families' buckets are swallowed here too, never captured.
+			case strings.HasSuffix(name, "_bucket"):
+				if arr := m.histBuckets(strings.TrimSuffix(name, "_bucket")); arr != nil {
+					if i := histBucketIndex(extractLabel(line, "le")); i >= 0 {
+						arr[i] = parseInt(value)
+					}
+				}
+			// Anything else in the broker's namespace is a metric this build has no
+			// curated field for — capture it verbatim (name plus label block) so it
+			// is visible immediately rather than silently dropped. Non-machmqtt
+			// families (a proxy's own metrics, say) stay ignored.
+			case strings.HasPrefix(name, "machmqtt_"):
 				m.captureUncurated(name, line, value, help)
 			}
 		}
