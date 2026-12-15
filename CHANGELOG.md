@@ -6,13 +6,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Added
-- **NATS limit metrics from MachMQTT v1.2.1.** The bridge detail page shows whether
-  the connected NATS server meets the broker's minimum version (an amber
-  *Unsupported* chip when it does not: the broker keeps serving) and each
-  JetStream stream's consumer limit, with an unset limit shown as *unset* and
-  MaxInt32 as *unlimited*.
-
 ### Security
 - **go-jose v4.1.9**, closing three reachable advisories `govulncheck` reported
   against v4.1.4: GO-2026-6813 and GO-2026-6812 (fixed in 4.1.5) and GO-2026-6810
@@ -73,7 +66,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   evicts expired and least-recently-active entries instead, and never evicts a
   key that is currently blocked (which would have reset its budget). Evictions
   are exported as `nats_dashboard_authentication_rate_limiter_evictions_total`.
-- **Upgraded `react-router` 7.18.2 → 8.3.0**, clearing GHSA-qwww-vcr4-c8h2 (high:
+- **Upgraded `react-router` 7.18.2 → 8.5.4**, clearing GHSA-qwww-vcr4-c8h2 (high:
   RSC-mode CSRF bypass). The lockfile had been pinned inside the affected range.
   A transitive `brace-expansion` advisory in the lint toolchain was also cleared;
   `npm audit` now reports zero vulnerabilities.
@@ -85,6 +78,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   called by this module.
 
 ### Added
+- **NATS limit metrics from MachMQTT v1.2.1.** The bridge detail page shows whether
+  the connected NATS server meets the broker's minimum version (an amber
+  *Unsupported* chip when it does not: the broker keeps serving) and each
+  JetStream stream's consumer limit, with an unset limit shown as *unset* and
+  MaxInt32 as *unlimited*.
 - **Distinct bridge readiness states** — a broker whose `/readyz` answers 503
   with a state body is no longer treated as unreachable: `draining`,
   `jetstream-degraded` and `not ready` are parsed, kept by discovery, counted as
