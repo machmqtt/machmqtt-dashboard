@@ -64,7 +64,7 @@ machmqtt_ws_connections_total 1029
 # HELP machmqtt_auth_success_total Successful MQTT client authentications.
 # TYPE machmqtt_auth_success_total counter
 machmqtt_auth_success_total 1141
-# HELP machmqtt_auth_failure_total Failed MQTT client authentication attempts by reason. OAuth2-specific reasons (token_expired, bad_signature, claim_mismatch, jwks_unavailable) are always 0 for non-OAuth2 deployments; webhook reasons (webhook_denied = the webhook rejected the credentials, webhook_unavailable = no trustworthy webhook decision, CONNACK 0x88) are always 0 unless auth.type is http.
+# HELP machmqtt_auth_failure_total Failed MQTT client authentication attempts by reason. OAuth2-specific reasons (token_expired, bad_signature, claim_mismatch, token_revoked, jwks_unavailable) are always 0 for non-OAuth2 deployments; webhook reasons (webhook_denied = the webhook rejected the credentials, webhook_unavailable = no trustworthy webhook decision, CONNACK 0x88) are always 0 unless auth.type is http.
 # TYPE machmqtt_auth_failure_total counter
 machmqtt_auth_failure_total{reason="bad_credentials"} 1148
 machmqtt_auth_failure_total{reason="enhanced"} 1155
@@ -73,6 +73,7 @@ machmqtt_auth_failure_total{reason="other"} 1169
 machmqtt_auth_failure_total{reason="token_expired"} 1183
 machmqtt_auth_failure_total{reason="bad_signature"} 1190
 machmqtt_auth_failure_total{reason="claim_mismatch"} 1197
+machmqtt_auth_failure_total{reason="token_revoked"} 30025
 machmqtt_auth_failure_total{reason="jwks_unavailable"} 1204
 machmqtt_auth_failure_total{reason="license"} 1176
 machmqtt_auth_failure_total{reason="webhook_denied"} 1211
@@ -95,6 +96,9 @@ machmqtt_nats_enforcement_fallback_total 1260
 # HELP machmqtt_nats_enforcement_denied_total Clients refused (CONNACK ServerUnavailable) because per-client NATS connection creation failed and nats.nats_enforcement_fallback_allowed is false (default). Non-zero indicates NATS-side signing or connectivity trouble is blocking new OAuth2 clients.
 # TYPE machmqtt_nats_enforcement_denied_total counter
 machmqtt_nats_enforcement_denied_total 1267
+# HELP machmqtt_per_client_nats_conn_closed_total Connected clients disconnected with 0x89 because their own per-client NATS connection reached terminal CLOSED (credential revoked, or per_client_jwt_expiry 0 and the connection dropped). Their subscription deliveries had stopped; the client reconnects with a fresh connection.
+# TYPE machmqtt_per_client_nats_conn_closed_total counter
+machmqtt_per_client_nats_conn_closed_total 30026
 # HELP machmqtt_disconnects_sent_by_reason_total Server-initiated DISCONNECT packets sent, labelled by reason code (hex). 0x93=ReceiveMaximumExceeded; 0x82=ProtocolError; 0x8E=SessionTakenOver; 0x8B=ServerShuttingDown; etc.
 # TYPE machmqtt_disconnects_sent_by_reason_total counter
 machmqtt_disconnects_sent_by_reason_total{reason="0x82"} 51
@@ -105,7 +109,7 @@ machmqtt_disconnects_sent_by_reason_total{reason="0x93"} 53
 machmqtt_connack_rejected_by_reason_total{reason="0x81"} 31
 machmqtt_connack_rejected_by_reason_total{reason="0x88"} 32
 machmqtt_connack_rejected_by_reason_total{reason="0x8C"} 33
-# HELP machmqtt_suback_rejected_by_reason_total SUBSCRIBE topic filters refused via a failure SUBACK, labelled by reason code (hex), counted per rejected filter. 0x87=NotAuthorized; 0x8F=TopicFilterInvalid; 0x97=QuotaExceeded; 0x9E=SharedSubscriptionsNotSupported; 0xA1=SubscriptionIdentifiersNotSupported; 0xA2=WildcardSubscriptionsNotSupported.
+# HELP machmqtt_suback_rejected_by_reason_total SUBSCRIBE topic filters refused via a failure SUBACK, labelled by reason code (hex), counted per rejected filter. 0x87=NotAuthorized; 0x8F=TopicFilterInvalid; 0x97=QuotaExceeded; 0xA1=SubscriptionIdentifiersNotSupported; 0xA2=WildcardSubscriptionsNotSupported.
 # TYPE machmqtt_suback_rejected_by_reason_total counter
 machmqtt_suback_rejected_by_reason_total{reason="0x87"} 41
 machmqtt_suback_rejected_by_reason_total{reason="0x8F"} 42
@@ -243,6 +247,24 @@ machmqtt_sys_tree_published_total 1519
 # HELP machmqtt_sys_publish_blocked_total Client PUBLISH or Will messages to a $SYS topic rejected with reason code 0x87 (Not authorized) by the spoof-block. A non-zero value means a client is attempting to spoof the broker stat tree.
 # TYPE machmqtt_sys_publish_blocked_total counter
 machmqtt_sys_publish_blocked_total 1526
+# HELP machmqtt_metric_unknown_reason_total Record calls whose reason argument matched no known value, so the counter they were meant for was not moved. Should always be 0; non-zero is a broker bug.
+# TYPE machmqtt_metric_unknown_reason_total counter
+machmqtt_metric_unknown_reason_total 30027
+# HELP machmqtt_jti_denylist_entries Live entries in the OAuth2 revoked-token list (POST /admin/revoke-token). Each is a token revoked and not yet past its exp plus the clock-skew allowance.
+# TYPE machmqtt_jti_denylist_entries gauge
+machmqtt_jti_denylist_entries 30028
+# HELP machmqtt_jti_denylist_synced 1 when the revoked-token list has loaded from JetStream (always 1 without OAuth2); 0 while it has not, or when JetStream is disabled. With machmqtt_jti_denylist_active 1, 0 means the broker is serving without revocation: tokens revoked earlier are accepted until the list loads.
+# TYPE machmqtt_jti_denylist_synced gauge
+machmqtt_jti_denylist_synced 1
+# HELP machmqtt_jti_denylist_active 1 when this broker expects a revoked-token store: OAuth2 with JetStream not disabled. 0 means revocation is off by configuration. Alert on: machmqtt_jti_denylist_active == 1 and machmqtt_jti_denylist_synced == 0.
+# TYPE machmqtt_jti_denylist_active gauge
+machmqtt_jti_denylist_active 1
+# HELP machmqtt_jti_denylist_malformed_total Revoked-token bucket entries ignored because the value was not a Unix time. Non-zero means something other than the broker wrote to the bucket.
+# TYPE machmqtt_jti_denylist_malformed_total counter
+machmqtt_jti_denylist_malformed_total 30029
+# HELP machmqtt_jti_denylist_sweep_failures_total Expired revoked-token entries the sweep could not delete from the bucket. The list stays correct; the bucket only grows until the delete succeeds.
+# TYPE machmqtt_jti_denylist_sweep_failures_total counter
+machmqtt_jti_denylist_sweep_failures_total 30030
 # HELP machmqtt_publish_refused_topic_total Client PUBLISH messages rejected with reason code 0x90 (Topic Name invalid) because the Topic Name, while well-formed MQTT, contains a character this broker refuses ('*', '>', space, DEL, or a control character). QoS 1/2 are answered with PUBACK/PUBREC and stay connected; QoS 0 is disconnected. A rising value means a client is publishing topic names that cannot be mapped onto a NATS subject.
 # TYPE machmqtt_publish_refused_topic_total counter
 machmqtt_publish_refused_topic_total 1527
@@ -420,7 +442,7 @@ machmqtt_op_queue_dropped_total{reason="worker_abort"} 30011
 # HELP machmqtt_drain_ack_unwritable_total Ops whose durable work completed during a connection drain but whose MQTT reply could not be written because the socket was already gone. NOT a loss: the durable work, if any, completed before the reply was attempted, and a Clean Start=0 client recovers the acknowledgement on resume per [MQTT-4.4.0-1]. Not every op has a durable half -- SUBSCRIBE, UNSUBSCRIBE, AUTH and a policy-refused PUBLISH are counted here too, and for those the reply is simply undeliverable. Counted because the alternative was silence -- discarding the rest of the queue on this error is the defect tracked as #162. A sustained rate means clients are closing mid-exchange, which is a client-behaviour signal rather than a broker fault.
 # TYPE machmqtt_drain_ack_unwritable_total counter
 machmqtt_drain_ack_unwritable_total 30012
-# HELP machmqtt_publish_latency_seconds End-to-end PUBLISH latency from packet receipt to bridge store completion, in seconds.
+# HELP machmqtt_publish_latency_seconds PUBLISH latency from the start of PUBLISH handling (after packet read and decode) to bridge store completion, in seconds.
 # TYPE machmqtt_publish_latency_seconds histogram
 machmqtt_publish_latency_seconds_bucket{le="0.0005"} 11
 machmqtt_publish_latency_seconds_bucket{le="0.001"} 23
@@ -603,6 +625,11 @@ machmqtt_license_permission_violations_total 77
 # HELP machmqtt_license_heartbeat_publish_failures_total License heartbeat publishes that errored. A sustained non-zero rate means this instance cannot report its connection count to peers and fleet capacity sharing is degraded.
 # TYPE machmqtt_license_heartbeat_publish_failures_total counter
 machmqtt_license_heartbeat_publish_failures_total 88
+# HELP machmqtt_license_capability_lapsed 1 while a licensed capability is still running although the current licence no longer grants it. The broker keeps it running (cutting clustering mid-run would split a live fleet) and drops it at the next restart; renew the licence to clear it.
+# TYPE machmqtt_license_capability_lapsed gauge
+machmqtt_license_capability_lapsed{capability="clustering"} 0
+machmqtt_license_capability_lapsed{capability="per_client_jwt"} 1
+machmqtt_license_capability_lapsed{capability="audit_file"} 0
 # HELP machmqtt_audit_write_failures_total Audit-record writes rejected by the underlying writer (primary log or dedicated audit file). Audit writes never propagate errors, so a non-zero value is the only signal that audit records are being lost — check disk space and the audit-file path.
 # TYPE machmqtt_audit_write_failures_total counter
 machmqtt_audit_write_failures_total 1708
@@ -642,7 +669,7 @@ machmqtt_stream_ensure_retries_total 2015
 # HELP machmqtt_stream_ensure_stalls_total Stream creates that were still outstanding when the stall watchdog fired (5s). LEADING indicator for machmqtt_stream_ensure_retries_total: this increments even when the create then SUCCEEDS, so a cluster beginning to drop JetStream API replies shows up here before any restart actually fails. Each stall also logs whether an independent request on the same connection answered, which separates a lost reply from a connection-level JetStream failure.
 # TYPE machmqtt_stream_ensure_stalls_total counter
 machmqtt_stream_ensure_stalls_total 2022
-# HELP machmqtt_session_qos2_purge_failures_total QoS 2 session-discard stream purges (#163, [MQTT-3.1.2-4]) that exhausted their retry budget, split by path (#176). path="sync_connect" is the synchronous clean-start path: every increment means a CONNECT was rejected with 0x88 ServerUnavailable (fail-closed) rather than risk delivering a stale message under a colliding packet ID — a sustained rise means clean-start CONNECTs are being rejected fleet-wide. path="async_death" is the background session-death path (expiry/SEI=0 disconnect): log-only, no client impact. Either rising means JetStream is unavailable for longer than the purge's retry budget (nats.qos2_purge_attempt_timeout) — distinct from an isolated blip, which the retry already absorbs invisibly.
+# HELP machmqtt_session_qos2_purge_failures_total QoS 2 session-discard stream purges (#163, [MQTT-3.1.2-4]) that exhausted their retry budget, split by path (#176). path="async_death" is the background session-death path (expiry/SEI=0 disconnect): log-only, no client impact. path="sync_connect" is retired (the clean-start purge no longer runs synchronously in CONNECT) and stays at 0; it is still exported so existing dashboards and alerts keep a series. Either rising means JetStream is unavailable for longer than the purge's retry budget (nats.qos2_purge_attempt_timeout) — distinct from an isolated blip, which the retry already absorbs invisibly.
 # TYPE machmqtt_session_qos2_purge_failures_total counter
 machmqtt_session_qos2_purge_failures_total{path="sync_connect"} 20141
 machmqtt_session_qos2_purge_failures_total{path="async_death"} 20148

@@ -83,6 +83,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   *Unsupported* chip when it does not: the broker keeps serving) and each
   JetStream stream's consumer limit, with an unset limit shown as *unset* and
   MaxInt32 as *unlimited*.
+- **Token revocation, licence-lapse and NATS-close metrics from MachMQTT v1.2.1.**
+  The bridge detail page shows the revoked-token list (entries, malformed
+  entries, sweep failures, and the active/synced pair behind a red banner that
+  appears only when a list is expected and has not loaded: with JetStream
+  disabled both read 0, which is configuration, not a fault), the new
+  *Token Revoked* authentication-failure reason, clients disconnected because
+  their own per-client NATS connection closed, a banner naming each licensed
+  capability still running after its licence stopped granting it, and the
+  broker's *Unknown Metric Reason* canary (red when non-zero). The fixture's help
+  text for four existing families is refreshed from the broker.
 - **Distinct bridge readiness states** — a broker whose `/readyz` answers 503
   with a state body is no longer treated as unreachable: `draining`,
   `jetstream-degraded` and `not ready` are parsed, kept by discovery, counted as

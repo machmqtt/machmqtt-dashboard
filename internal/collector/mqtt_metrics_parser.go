@@ -220,6 +220,8 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 				m.AuthFailBadSignature = v
 			case "claim_mismatch":
 				m.AuthFailClaimMismatch = v
+			case "token_revoked":
+				m.AuthFailTokenRevoked = v
 			case "jwks_unavailable":
 				m.AuthFailJWKSUnavailable = v
 			case "webhook_denied":
@@ -250,6 +252,29 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			m.NATSEnforcementFallback = parseInt(value)
 		case "machmqtt_nats_enforcement_denied_total":
 			m.NATSEnforcementDenied = parseInt(value)
+		case "machmqtt_per_client_nats_conn_closed_total":
+			m.PerClientNATSConnClosed = parseInt(value)
+
+		// --- OAuth2 revoked-token list ---
+		case "machmqtt_jti_denylist_entries":
+			m.JTIDenyEntries = parseInt(value)
+		case "machmqtt_jti_denylist_synced":
+			m.JTIDenySynced = parseInt(value)
+		case "machmqtt_jti_denylist_active":
+			m.JTIDenyActive = parseInt(value)
+		case "machmqtt_jti_denylist_malformed_total":
+			m.JTIDenyMalformed = parseInt(value)
+		case "machmqtt_jti_denylist_sweep_failures_total":
+			m.JTIDenySweepFailures = parseInt(value)
+		case "machmqtt_metric_unknown_reason_total":
+			m.MetricUnknownReason = parseInt(value)
+		case "machmqtt_license_capability_lapsed":
+			if m.LicenseCapabilityLapsed == nil {
+				m.LicenseCapabilityLapsed = map[string]int64{}
+			}
+			if capability := extractLabel(line, "capability"); capability != "" {
+				m.LicenseCapabilityLapsed[capability] = parseInt(value)
+			}
 
 		// --- License feature-gate rejections ---
 		case "machmqtt_license_feature_rejected_total":

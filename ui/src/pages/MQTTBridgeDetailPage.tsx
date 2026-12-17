@@ -342,6 +342,9 @@ function fmtPending(v: number): string {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<typeof useMetrics> }) {
   if (!data) return <Empty msg="Metrics not available" />
+  const lapsedCapabilities = Object.entries((data.license_capability_lapsed ?? {}) as Record<string, number>)
+    .filter(([, lapsed]) => lapsed === 1)
+    .map(([capability]) => capability)
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -495,6 +498,7 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI label="Token Expired" value={fmtNum(data.auth_fail_token_expired)} />
           <DI label="Bad Signature" value={fmtNum(data.auth_fail_bad_signature)} />
           <DI label="Claim Mismatch" value={fmtNum(data.auth_fail_claim_mismatch)} />
+          <DI label="Token Revoked" value={fmtNum(data.auth_fail_token_revoked)} />
           <DI label="JWKS Unavailable" value={fmtNum(data.auth_fail_jwks_unavailable)} />
           <DI label="Webhook Denied" value={fmtNum(data.auth_fail_webhook_denied)} />
           <DI label="Webhook Unavailable" value={fmtNum(data.auth_fail_webhook_unavailable)} />
@@ -502,6 +506,11 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI label="SCRAM Sessions Active" value={fmtNum(data.scram_sessions_active)} />
           <DI label="NATS Enforcement Fallback" value={fmtNum(data.nats_enforcement_fallback)} />
           <DI label="NATS Enforcement Denied" value={fmtNum(data.nats_enforcement_denied)} />
+          <DI
+            label="Per-client NATS Conns Closed"
+            value={fmtNum(data.per_client_nats_conn_closed)}
+            hint="Connected clients disconnected with 0x89 because their own per-client NATS connection reached terminal CLOSED (credential revoked, or per_client_jwt_expiry 0 and the connection dropped). Counter; the client reconnects with a fresh connection."
+          />
           <DI label="Webhook Requests" value={fmtNum(data.auth_webhook_requests)} />
           <DI label="Webhook Transport Failures" value={fmtNum(data.auth_webhook_transport_failures)} />
           <DI label="Webhook Inflight Rejected" value={fmtNum(data.auth_webhook_inflight_rejected)} />
@@ -513,7 +522,36 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
         </Grid>
         <p className="text-xs text-gray-400 mt-2">Webhook fields are populated only when <span className="font-mono">auth.type</span> is <span className="font-mono">http</span>.</p>
       </Section>
+      <Section title="Token Revocation (JTI Denylist)">
+        {data.jti_denylist_active === 1 && data.jti_denylist_synced === 0 && (
+          <div className={`mb-3 rounded border px-3 py-2 text-sm ${BANNER_TONES.danger}`}>
+            The revoked-token list has not loaded from JetStream — this broker is serving without revocation, so tokens revoked earlier are accepted until it loads.
+          </div>
+        )}
+        <Grid>
+          <DI label="Entries" value={fmtNum(data.jti_denylist_entries)} hint="Live entries in the revoked-token list: tokens revoked and not yet past their exp plus the clock-skew allowance." />
+          <DI label="Active" value={fmtNum(data.jti_denylist_active)} hint="1 when the broker expects a revoked-token store (OAuth2 with JetStream not disabled); 0 means revocation is off by configuration." />
+          <DI label="Synced" value={fmtNum(data.jti_denylist_synced)} hint="1 when the list has loaded from JetStream (always 1 without OAuth2). Only 0 while Active is 1 is a fault; with JetStream disabled both read 0." />
+          <DI
+            label="Malformed Entries"
+            value={fmtNum(data.jti_denylist_malformed)}
+            valueClass={(data.jti_denylist_malformed ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            hint="Bucket entries ignored because the value was not a Unix time. Non-zero means something other than the broker wrote to the bucket."
+          />
+          <DI
+            label="Sweep Failures"
+            value={fmtNum(data.jti_denylist_sweep_failures)}
+            valueClass={(data.jti_denylist_sweep_failures ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            hint="Expired entries the sweep could not delete. The list stays correct; the bucket only grows until the delete succeeds."
+          />
+        </Grid>
+      </Section>
       <Section title="License Rejections">
+        {lapsedCapabilities.length > 0 && (
+          <div className={`mb-3 rounded border px-3 py-2 text-sm ${BANNER_TONES.warning}`}>
+            Running without a licence grant: <span className="font-mono">{lapsedCapabilities.join(', ')}</span>. The broker keeps it running and drops it at the next restart — renew the licence to clear this.
+          </div>
+        )}
         <Grid>
           <DI label="Auth Method" value={fmtNum(data.license_rejected_auth_method)} />
           <DI label="Retain" value={fmtNum(data.license_rejected_retain)} />
@@ -615,6 +653,12 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI label="Publish Refused (Topic)" value={fmtNum(data.publish_refused_topic)} />
           <DI label="Topic Levels Exceeded" value={fmtNum(data.topic_levels_exceeded)} hint="Topics and filters refused for exceeding mqtt.max_topic_levels — the only counter that names this policy." />
           <DI label="Flow-Control Overflow" value={fmtNum(data.flowcontrol_overflow)} />
+          <DI
+            label="Unknown Metric Reason"
+            value={fmtNum(data.metric_unknown_reason)}
+            valueClass={(data.metric_unknown_reason ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : ''}
+            hint="Record calls whose reason matched no known value, so the counter they were meant for did not move. Should always be 0; non-zero is a broker bug."
+          />
           <DI label="OAuth2 Token Cache Evictions" value={fmtNum(data.oauth2_token_cache_evictions)} />
         </Grid>
       </Section>

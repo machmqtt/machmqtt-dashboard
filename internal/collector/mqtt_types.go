@@ -104,6 +104,7 @@ type MQTTMetrics struct {
 	AuthFailTokenExpired    int64 `json:"auth_fail_token_expired"`
 	AuthFailBadSignature    int64 `json:"auth_fail_bad_signature"`
 	AuthFailClaimMismatch   int64 `json:"auth_fail_claim_mismatch"`
+	AuthFailTokenRevoked    int64 `json:"auth_fail_token_revoked"`
 	AuthFailJWKSUnavailable int64 `json:"auth_fail_jwks_unavailable"`
 	// AuthFailWebhookDenied/Unavailable are only non-zero when auth.type is http.
 	AuthFailWebhookDenied      int64 `json:"auth_fail_webhook_denied"`
@@ -122,6 +123,38 @@ type MQTTMetrics struct {
 	// --- Per-client NATS enforcement (OAuth2 CONNECT flow) ---
 	NATSEnforcementFallback int64 `json:"nats_enforcement_fallback"`
 	NATSEnforcementDenied   int64 `json:"nats_enforcement_denied"`
+	// PerClientNATSConnClosed counts connected clients the broker disconnected
+	// with 0x89 because their own per-client NATS connection reached terminal
+	// CLOSED (credential revoked, or per_client_jwt_expiry 0 and the connection
+	// dropped). Counter; the client reconnects with a fresh connection.
+	PerClientNATSConnClosed int64 `json:"per_client_nats_conn_closed"`
+
+	// --- OAuth2 revoked-token list (JTI denylist) ---
+	// JTIDenyActive is 1 when the broker expects a revoked-token store (OAuth2
+	// with JetStream not disabled) and 0 when revocation is off by configuration.
+	// JTIDenySynced is 1 once that list has loaded, and ALWAYS 1 without OAuth2.
+	// Read them together: JTIDenyActive 1 with JTIDenySynced 0 means the broker is
+	// serving without revocation, so previously revoked tokens are accepted until
+	// the list loads. JTIDenySynced 0 with JTIDenyActive 0 is configuration, not a
+	// fault.
+	JTIDenyEntries int64 `json:"jti_denylist_entries"`
+	JTIDenySynced  int64 `json:"jti_denylist_synced"`
+	JTIDenyActive  int64 `json:"jti_denylist_active"`
+	// JTIDenyMalformed counts bucket entries ignored because the value was not a
+	// Unix time; non-zero means something other than the broker wrote to the
+	// bucket. JTIDenySweepFailures counts expired entries the sweep could not
+	// delete: the list stays correct and only the bucket grows.
+	JTIDenyMalformed     int64 `json:"jti_denylist_malformed"`
+	JTIDenySweepFailures int64 `json:"jti_denylist_sweep_failures"`
+	// MetricUnknownReason counts Record calls whose reason matched no known
+	// value, so the counter they were meant for did not move. Expected zero;
+	// non-zero is a broker bug.
+	MetricUnknownReason int64 `json:"metric_unknown_reason"`
+	// LicenseCapabilityLapsed maps clustering, per_client_jwt and audit_file to 1
+	// while that capability keeps running although the current licence no longer
+	// grants it. The broker drops it at the next restart; renewing the licence
+	// clears it. Always carries every capability on a broker that emits it.
+	LicenseCapabilityLapsed map[string]int64 `json:"license_capability_lapsed,omitempty"`
 
 	// --- License feature-gate rejections ---
 	LicenseRejectedAuthMethod    int64 `json:"license_rejected_auth_method"`

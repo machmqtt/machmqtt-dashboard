@@ -40,7 +40,7 @@ func parseV12Fixture(t *testing.T) *MQTTMetrics {
 // wrong family or the wrong label cannot pass. The two umbrella counters are
 // included because their values are derived, not free: the fixture's
 // connections_rejected_total is the sum of the eight reasons the broker sums
-// (mem_budget excluded), and AuthFailure is the sum of the eleven auth reasons.
+// (mem_budget excluded), and AuthFailure is the sum of the twelve auth reasons.
 func TestParseV12FixtureScalarFields(t *testing.T) {
 	m := parseV12Fixture(t)
 
@@ -96,7 +96,7 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		// The umbrella deliberately excludes mem_budget, so it must NOT equal
 		// the sum of all nine reasons (8757 + 1071).
 		{"ConnectionsRejected", m.ConnectionsRejected, 8757},
-		{"AuthFailure", m.AuthFailure, 13013},
+		{"AuthFailure", m.AuthFailure, 13013 + 30025},
 		// machmqtt #160: PUBLISH-rejected and op-queue-dropped counters. Both
 		// broker families emit ONLY labeled series (no umbrella line on the
 		// wire), so PublishRejectedState and OpQueueDropped are sums the
@@ -135,6 +135,18 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"OutboundEvictNoCandidateSweeps", m.OutboundEvictNoCandidateSweeps, 30020},
 		{"TopicLevelsExceeded", m.TopicLevelsExceeded, 30021},
 		{"QoS2AwaitRelExpired", m.QoS2AwaitRelExpired, 30022},
+		// v1.2.1 tranche A: revoked tokens, the per-client NATS close reason,
+		// the unknown-reason canary and the revoked-token list gauges. Synced and
+		// Active are both 1 here; TestParseJTIDenylistGaugesAreIndependent is what
+		// tells them apart.
+		{"AuthFailTokenRevoked", m.AuthFailTokenRevoked, 30025},
+		{"PerClientNATSConnClosed", m.PerClientNATSConnClosed, 30026},
+		{"MetricUnknownReason", m.MetricUnknownReason, 30027},
+		{"JTIDenyEntries", m.JTIDenyEntries, 30028},
+		{"JTIDenySynced", m.JTIDenySynced, 1},
+		{"JTIDenyActive", m.JTIDenyActive, 1},
+		{"JTIDenyMalformed", m.JTIDenyMalformed, 30029},
+		{"JTIDenySweepFailures", m.JTIDenySweepFailures, 30030},
 		// The remainder of the cross-repo parity gap: byte, op-queue shedding,
 		// dispatch-batching, process-descriptor, Go-allocation, QoS 2 purge and
 		// session-signing families. Each carries its own distinct fixture value,
@@ -189,6 +201,8 @@ func TestParseV12FixtureReasonMaps(t *testing.T) {
 		{"ConnackRejectedByReason", m.ConnackRejectedByReason, map[string]int64{"0x81": 31, "0x88": 32, "0x8C": 33}},
 		{"SubackRejectedByReason", m.SubackRejectedByReason, map[string]int64{"0x87": 41, "0x8F": 42, "0xA2": 43}},
 		{"DisconnectsSentByReason", m.DisconnectsSentByReason, map[string]int64{"0x82": 51, "0x8E": 52, "0x93": 53}},
+		// Every label is present, the lapsed one distinguishable by its value.
+		{"LicenseCapabilityLapsed", m.LicenseCapabilityLapsed, map[string]int64{"clustering": 0, "per_client_jwt": 1, "audit_file": 0}},
 		// -1 is the broker's "no limit" and must survive parsing as -1.
 		{"NATSStreamMaxConsumers", m.NATSStreamMaxConsumers, map[string]int64{"int_msgs": 2071, "int_pubrel": -1}},
 	}
@@ -701,6 +715,15 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 			"cluster_heartbeat_publish_failures": 100,
 			"consumer_pending_messages": 2,
 			"suback_rejected_by_reason": {"0x87": 41, "0xA2": 43},
+			"auth_fail_token_revoked": 114,
+			"per_client_nats_conn_closed": 115,
+			"metric_unknown_reason": 116,
+			"jti_denylist_entries": 117,
+			"jti_denylist_synced": 0,
+			"jti_denylist_active": 1,
+			"jti_denylist_malformed": 118,
+			"jti_denylist_sweep_failures": 119,
+			"license_capability_lapsed": {"clustering": 1, "per_client_jwt": 0, "audit_file": 0},
 			"publish_latency_buckets": [1, 2, 3, 0, 4, 5, 6, 7, 8, 9],
 			"publish_latency_count": 50,
 			"qos2_sync_persist_duration_count": 11,
@@ -760,6 +783,14 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 		{"ClusterLeaseRevisionRegressions", m.ClusterLeaseRevisionRegressions, 99},
 		{"ClusterHeartbeatPublishFailures", m.ClusterHeartbeatPublishFailures, 100},
 		{"QoS2SyncPersistDurationCount", m.QoS2SyncPersistDurationCount, 11},
+		{"AuthFailTokenRevoked", m.AuthFailTokenRevoked, 114},
+		{"PerClientNATSConnClosed", m.PerClientNATSConnClosed, 115},
+		{"MetricUnknownReason", m.MetricUnknownReason, 116},
+		{"JTIDenyEntries", m.JTIDenyEntries, 117},
+		{"JTIDenySynced", m.JTIDenySynced, 0},
+		{"JTIDenyActive", m.JTIDenyActive, 1},
+		{"JTIDenyMalformed", m.JTIDenyMalformed, 118},
+		{"JTIDenySweepFailures", m.JTIDenySweepFailures, 119},
 	}
 	for _, tc := range scalars {
 		if tc.got != tc.want {
@@ -790,6 +821,9 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 		"stream_ensure_stalls", "nats_connected", "jetstream_degraded",
 		"nats_server_version_supported", "nats_stream_max_consumers",
 		"consumers_awaiting_reattach", "reattach_sweep_duration_ms",
+		"auth_fail_token_revoked", "per_client_nats_conn_closed", "metric_unknown_reason",
+		"jti_denylist_entries", "jti_denylist_synced", "jti_denylist_active",
+		"jti_denylist_malformed", "jti_denylist_sweep_failures", "license_capability_lapsed",
 	} {
 		if value, ok := m.Uncurated[key]; ok {
 			t.Errorf("%s is curated but was still captured as uncurated (%v)", key, value)
@@ -803,6 +837,9 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 	}
 	if want := (map[string]int64{"0x87": 41, "0xA2": 43}); !reflect.DeepEqual(m.SubackRejectedByReason, want) {
 		t.Errorf("SubackRejectedByReason = %v, want %v", m.SubackRejectedByReason, want)
+	}
+	if want := (map[string]int64{"clustering": 1, "per_client_jwt": 0, "audit_file": 0}); !reflect.DeepEqual(m.LicenseCapabilityLapsed, want) {
+		t.Errorf("LicenseCapabilityLapsed = %v, want %v", m.LicenseCapabilityLapsed, want)
 	}
 	if want := (map[string]int64{"int_msgs": 2147483647, "int_pubrel": -1}); !reflect.DeepEqual(m.NATSStreamMaxConsumers, want) {
 		t.Errorf("NATSStreamMaxConsumers = %v, want %v", m.NATSStreamMaxConsumers, want)
@@ -848,6 +885,54 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 	// overwritten by the metrics-path pool group.
 	if p := sub.Bridges()[0].Status.Pool; p == nil || p.Size != 2 || len(p.Slots) != 1 {
 		t.Errorf("Status.Pool = %+v, want the payload's own pool object (size 2, 1 slot)", p)
+	}
+}
+
+// TestParseJTIDenylistGaugesAreIndependent separates the two gauges the fixture
+// gives the same value. The alert is "active == 1 and synced == 0", so a parser
+// that crossed them would page on the wrong brokers: a JetStream-disabled OAuth2
+// deployment reads synced 0 and active 0 and must not alert.
+func TestParseJTIDenylistGaugesAreIndependent(t *testing.T) {
+	tests := []struct {
+		name                string
+		synced, active      string
+		wantSync, wantActiv int64
+	}{
+		{"loaded", "1", "1", 1, 1},
+		{"not loaded yet", "0", "1", 0, 1},
+		{"revocation off by configuration", "0", "0", 0, 0},
+		{"no OAuth2", "1", "0", 1, 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := parsePrometheusMetrics("machmqtt_jti_denylist_synced " + tc.synced +
+				"\nmachmqtt_jti_denylist_active " + tc.active + "\n")
+			if m.JTIDenySynced != tc.wantSync || m.JTIDenyActive != tc.wantActiv {
+				t.Errorf("synced/active = %d/%d, want %d/%d", m.JTIDenySynced, m.JTIDenyActive, tc.wantSync, tc.wantActiv)
+			}
+		})
+	}
+}
+
+// TestParseLicenseCapabilityLapsedPerLabel lapses each capability alone, so a
+// label bound to the wrong key cannot pass, and checks the unlabelled and
+// unknown-label lines do not invent a capability.
+func TestParseLicenseCapabilityLapsedPerLabel(t *testing.T) {
+	for _, lapsed := range []string{"clustering", "per_client_jwt", "audit_file"} {
+		t.Run(lapsed, func(t *testing.T) {
+			want := map[string]int64{"clustering": 0, "per_client_jwt": 0, "audit_file": 0}
+			want[lapsed] = 1
+			var body strings.Builder
+			for capability, v := range want {
+				fmt.Fprintf(&body, "machmqtt_license_capability_lapsed{capability=%q} %d\n", capability, v)
+			}
+			if got := parsePrometheusMetrics(body.String()).LicenseCapabilityLapsed; !reflect.DeepEqual(got, want) {
+				t.Errorf("LicenseCapabilityLapsed = %v, want %v", got, want)
+			}
+		})
+	}
+	if got := parsePrometheusMetrics("machmqtt_license_capability_lapsed 1\n").LicenseCapabilityLapsed; len(got) != 0 {
+		t.Errorf("an unlabelled sample produced capabilities %v, want none", got)
 	}
 }
 
@@ -971,6 +1056,7 @@ func TestParsePrometheusUnknownLabelValueCaptured(t *testing.T) {
 		"machmqtt_pool_slot_in_msgs_total":          true,
 		"machmqtt_pool_slot_out_msgs_total":         true,
 		"machmqtt_nats_stream_max_consumers":        true, // stream= is the stream's name, keyed into a map
+		"machmqtt_license_capability_lapsed":        true, // capability= keys a map that keeps every value, so a capability added later still shows
 	}
 	accumulated := map[string]func(*MQTTMetrics) int64{
 		"machmqtt_auth_failure_total":           func(m *MQTTMetrics) int64 { return m.AuthFailure },

@@ -86,6 +86,32 @@ const license = {
   max_client_msgs_per_sec: 20,
 }
 
+// Serves the page a metrics snapshot made of the given keys (plus the empty reason
+// maps the page iterates) and opens the Metrics tab. Unlike the default `metrics`
+// fixture, an unset key stays undefined instead of reading 1, so a row that shows
+// the wrong key cannot hide behind a default.
+async function openMetricsTab(snapshot: Record<string, unknown>) {
+  const body = {
+    ...snapshot,
+    connack_rejected_by_reason: {}, suback_rejected_by_reason: {}, disconnects_sent_by_reason: {},
+    uncurated: {}, uncurated_help: {},
+  }
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    const url = String(input)
+    if (url.includes('/metrics/mqtt')) return json({ points: [] })
+    if (url.endsWith('/diag')) return json(nats)
+    if (url.endsWith('/metrics')) return json(body)
+    if (url.endsWith('/pool')) return json(pool)
+    if (url.endsWith('/license')) return json(license)
+    if (url.endsWith('/cluster')) return json(cluster)
+    if (url.endsWith('/readyz')) return json({})
+    return json({}, 404)
+  })
+  renderPage('viewer')
+  await screen.findByText('JetStream Account')
+  fireEvent.click(screen.getByRole('button', { name: 'Metrics' }))
+}
+
 describe('MQTTBridgeDetailPage', () => {
   beforeEach(() => useStore.setState({ activeEnv: 'prod', toasts: [] }))
 
@@ -322,26 +348,7 @@ describe('MQTTBridgeDetailPage', () => {
       ['topic_levels_exceeded', 'Topic Levels Exceeded', 331],
       ['qos2_await_rel_expired', 'QoS 2 PUBREL Timeouts', 449],
     ]
-    const tagTipMetrics = {
-      ...Object.fromEntries(rows.map(([key, , value]) => [key, value])),
-      connack_rejected_by_reason: {}, suback_rejected_by_reason: {}, disconnects_sent_by_reason: {},
-      uncurated: {}, uncurated_help: {},
-    }
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = String(input)
-      if (url.includes('/metrics/mqtt')) return json({ points: [] })
-      if (url.endsWith('/diag')) return json(nats)
-      if (url.endsWith('/metrics')) return json(tagTipMetrics)
-      if (url.endsWith('/pool')) return json(pool)
-      if (url.endsWith('/license')) return json(license)
-      if (url.endsWith('/cluster')) return json(cluster)
-      if (url.endsWith('/readyz')) return json({})
-      return json({}, 404)
-    })
-
-    renderPage('viewer')
-    await screen.findByText('JetStream Account')
-    fireEvent.click(screen.getByRole('button', { name: 'Metrics' }))
+    await openMetricsTab(Object.fromEntries(rows.map(([key, , value]) => [key, value])))
     for (const [, label, value] of rows) {
       const row = (await screen.findByText(label)).parentElement!
       expect(within(row).getByText(String(value))).toBeInTheDocument()
@@ -359,32 +366,70 @@ describe('MQTTBridgeDetailPage', () => {
       ['msgs_dropped_before_connack', 'Dropped Before CONNACK', 113],
       ['msgs_redelivery_foreign_packet_id', 'Redelivery Foreign Packet ID', foreign],
     ]
-    const deliveryMetrics = {
-      ...Object.fromEntries(rows.map(([key, , value]) => [key, value])),
-      connack_rejected_by_reason: {}, suback_rejected_by_reason: {}, disconnects_sent_by_reason: {},
-      uncurated: {}, uncurated_help: {},
-    }
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = String(input)
-      if (url.includes('/metrics/mqtt')) return json({ points: [] })
-      if (url.endsWith('/diag')) return json(nats)
-      if (url.endsWith('/metrics')) return json(deliveryMetrics)
-      if (url.endsWith('/pool')) return json(pool)
-      if (url.endsWith('/license')) return json(license)
-      if (url.endsWith('/cluster')) return json(cluster)
-      if (url.endsWith('/readyz')) return json({})
-      return json({}, 404)
-    })
-
-    renderPage('viewer')
-    await screen.findByText('JetStream Account')
-    fireEvent.click(screen.getByRole('button', { name: 'Metrics' }))
+    await openMetricsTab(Object.fromEntries(rows.map(([key, , value]) => [key, value])))
     for (const [, label, value] of rows) {
       const row = (await screen.findByText(label)).parentElement!
       const shown = within(row).getByText(String(value))
       expect(shown).toBeInTheDocument()
       const warns = label === 'Redelivery Foreign Packet ID'
       expect(shown.className).toMatch(warns ? foreignClass : /^(?!.*amber)/)
+    }
+  })
+
+  it('renders the v1.2.1 token-revocation, NATS-close and unknown-reason counters under their own labels', async () => {
+    // Distinct values per row, each looked up inside its own row so a swapped
+    // binding fails. Unknown Metric Reason is a broker-bug canary (expected 0),
+    // so it alone turns red when non-zero.
+    const rows: Array<[string, string, number]> = [
+      ['auth_fail_token_revoked', 'Token Revoked', 121],
+      ['per_client_nats_conn_closed', 'Per-client NATS Conns Closed', 122],
+      ['jti_denylist_entries', 'Entries', 123],
+      ['jti_denylist_malformed', 'Malformed Entries', 124],
+      ['jti_denylist_sweep_failures', 'Sweep Failures', 125],
+      ['metric_unknown_reason', 'Unknown Metric Reason', 126],
+    ]
+    await openMetricsTab(Object.fromEntries(rows.map(([key, , value]) => [key, value])))
+    for (const [, label, value] of rows) {
+      const row = (await screen.findByText(label)).parentElement!
+      const shown = within(row).getByText(String(value))
+      const tone = { 'Malformed Entries': /amber/, 'Sweep Failures': /amber/, 'Unknown Metric Reason': /red/ }[label]
+      expect(shown.className).toMatch(tone ?? /^(?!.*(amber|red))/)
+    }
+  })
+
+  it.each([
+    ['not loaded yet', 1, 0, true],
+    ['loaded', 1, 1, false],
+    // JetStream disabled with OAuth2: synced reads 0 because there is no store,
+    // but active is 0 too, so the broker is configured without revocation. Paging
+    // on synced alone would alert on every such deployment.
+    ['revocation off by configuration', 0, 0, false],
+    ['no OAuth2', 0, 1, false],
+  ])('warns the revoked-token list is missing only when it is expected and absent: %s', async (_arm, active, synced, warns) => {
+    await openMetricsTab({ jti_denylist_active: active, jti_denylist_synced: synced })
+    await screen.findByText('Token Revocation (JTI Denylist)')
+    const banner = screen.queryByText(/serving without revocation/)
+    if (warns) {
+      expect(banner).toBeInTheDocument()
+    } else {
+      expect(banner).not.toBeInTheDocument()
+    }
+  })
+
+  it.each([
+    ['one lapsed', { clustering: 0, per_client_jwt: 1, audit_file: 0 }, 'per_client_jwt'],
+    ['several lapsed', { clustering: 1, per_client_jwt: 0, audit_file: 1 }, 'clustering, audit_file'],
+    ['none lapsed', { clustering: 0, per_client_jwt: 0, audit_file: 0 }, null],
+    ['older broker, key absent', undefined, null],
+  ])('warns naming the licensed capabilities still running without a grant: %s', async (_arm, lapsed, named) => {
+    await openMetricsTab({ license_capability_lapsed: lapsed })
+    await screen.findByText('License Rejections')
+    const banner = screen.queryByText(/Running without a licence grant/)
+    if (named === null) {
+      expect(banner).not.toBeInTheDocument()
+    } else {
+      expect(banner).toBeInTheDocument()
+      expect(within(banner!).getByText(named)).toBeInTheDocument()
     }
   })
 
