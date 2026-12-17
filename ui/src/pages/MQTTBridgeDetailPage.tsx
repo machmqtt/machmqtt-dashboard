@@ -315,6 +315,12 @@ function fmtSweepMs(v: number | null | undefined): string {
   return v + ' ms'
 }
 
+// fmtOptional renders a count a broker before v1.2.1 never reports. fmtNum would
+// show that absence as 0, which on an expected-zero anomaly counter reads as healthy.
+function fmtOptional(v: number | null | undefined): string {
+  return v == null ? '—' : fmtNum(v)
+}
+
 // fmtState renders a broker 0/1 state gauge. Zero is a reported value here, not
 // an absent one, so it gets a word rather than a number.
 function fmtState(v: number | null | undefined, whenOne: string, whenZero: string): string {
@@ -535,13 +541,13 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI
             label="Malformed Entries"
             value={fmtNum(data.jti_denylist_malformed)}
-            valueClass={(data.jti_denylist_malformed ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            tone={(data.jti_denylist_malformed ?? 0) > 0 && 'amber'}
             hint="Bucket entries ignored because the value was not a Unix time. Non-zero means something other than the broker wrote to the bucket."
           />
           <DI
             label="Sweep Failures"
             value={fmtNum(data.jti_denylist_sweep_failures)}
-            valueClass={(data.jti_denylist_sweep_failures ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            tone={(data.jti_denylist_sweep_failures ?? 0) > 0 && 'amber'}
             hint="Expired entries the sweep could not delete. The list stays correct; the bucket only grows until the delete succeeds."
           />
         </Grid>
@@ -580,18 +586,18 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI
             label="Redelivery Foreign Packet ID"
             value={fmtNum(data.msgs_redelivery_foreign_packet_id)}
-            valueClass={(data.msgs_redelivery_foreign_packet_id ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            tone={(data.msgs_redelivery_foreign_packet_id ?? 0) > 0 && 'amber'}
             hint="Redeliveries deferred because the message's original packet ID is owned by another in-flight message. Expected to be zero: any non-zero value means the broker's packet ID allocator let two messages claim one ID."
           />
           <DI
             label="Completed Delivery Records"
-            value={fmtNum(data.completed_delivery_records)}
+            value={fmtOptional(data.completed_delivery_records)}
             hint="Records of completed QoS 1/2 deliveries currently held, broker-wide, so a JetStream redelivery of a message the client already acknowledged is discarded. Gauge, bounded by mqtt.max_completed_delivery_records."
           />
           <DI
             label="Completed Delivery Records Evicted"
-            value={fmtNum(data.completed_delivery_records_evicted)}
-            valueClass={(data.completed_delivery_records_evicted ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            value={fmtOptional(data.completed_delivery_records_evicted)}
+            tone={(data.completed_delivery_records_evicted ?? 0) > 0 && 'amber'}
             hint="Records dropped early because the budget was full. Expected to be zero: non-zero means a redelivery of an already-completed message can reach the client as a duplicate, which a QoS 2 client cannot detect. Raise mqtt.max_completed_delivery_records or shorten nats.consumer_ack_wait."
           />
         </Grid>
@@ -667,7 +673,7 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI
             label="Unknown Metric Reason"
             value={fmtNum(data.metric_unknown_reason)}
-            valueClass={(data.metric_unknown_reason ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : ''}
+            tone={(data.metric_unknown_reason ?? 0) > 0 && 'red'}
             hint="Record calls whose reason matched no known value, so the counter they were meant for did not move. Should always be 0; non-zero is a broker bug."
           />
           <DI label="OAuth2 Token Cache Evictions" value={fmtNum(data.oauth2_token_cache_evictions)} />
@@ -718,7 +724,7 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI
             label="Retained Delivery Truncated"
             value={fmtNum(data.retained_delivery_truncated)}
-            valueClass={(data.retained_delivery_truncated ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            tone={(data.retained_delivery_truncated ?? 0) > 0 && 'amber'}
             hint="SUBSCRIBE filters whose retained matches exceeded the per-subscribe cap — those subscribers silently received only part of the retained state. Any sustained rise deserves a look at the cap."
           />
           <DI label="Inflight Out Messages" value={fmtNum(data.inflight_out_messages)} />
@@ -758,37 +764,37 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI
             label="NATS Socket"
             value={fmtState(data.nats_connected, 'Connected', 'Disconnected')}
-            valueClass={data.nats_connected === 0 ? 'text-red-600 dark:text-red-400' : ''}
+            tone={data.nats_connected === 0 && 'red'}
             hint="The broker's own view of its NATS socket, sampled with the rest of the metrics."
           />
           <DI
             label="JetStream"
             value={fmtState(data.jetstream_degraded, 'Degraded', 'Healthy')}
-            valueClass={data.jetstream_degraded === 1 ? 'text-red-600 dark:text-red-400' : ''}
+            tone={data.jetstream_degraded === 1 && 'red'}
             hint="Degraded means JetStream is unhealthy while the NATS socket is still up — the failure mode with no other live signal, because the disconnect counters stay flat throughout it."
           />
           <DI
             label="NATS Server Version"
             value={fmtState(data.nats_server_version_supported, 'Supported', 'Unsupported')}
-            valueClass={data.nats_server_version_supported === 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            tone={data.nats_server_version_supported === 0 && 'amber'}
             hint="Whether the connected NATS server meets the broker's minimum version. Startup refuses an older server, so Unsupported means the broker reconnected to one (a mixed cluster mid-rollback): it keeps serving, and the broker log has an ERROR naming the version."
           />
           <DI
             label="JetStream (Live)"
             value={fmtState(data.jetstream_available, 'Available', 'Unavailable')}
-            valueClass={data.jetstream_available === 0 ? 'text-red-600 dark:text-red-400' : ''}
+            tone={data.jetstream_available === 0 && 'red'}
             hint="Sampled from the bridge's current handle on this scrape — state right now, not history. While Unavailable, QoS 2 publishes and durable session writes fail; QoS 0 is unaffected."
           />
           <DI
             label="JetStream Flips"
             value={fmtNum(data.jetstream_transitions)}
-            valueClass={(data.jetstream_transitions ?? 0) > 2 ? 'text-amber-600 dark:text-amber-400' : ''}
+            tone={(data.jetstream_transitions ?? 0) > 2 && 'amber'}
             hint="Healthy↔degraded transitions since broker start — a cumulative counter, so read its RATE: a rising rate means JetStream is flapping, which the live state chip alone cannot show."
           />
           <DI
             label="Consumers Awaiting Re-Attach"
             value={fmtNum(data.consumers_awaiting_reattach)}
-            valueClass={(data.consumers_awaiting_reattach ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : ''}
+            tone={(data.consumers_awaiting_reattach ?? 0) > 0 && 'red'}
             hint="Clients whose durable QoS 1/2 consumers are dead pending re-attach after a degraded rebuild. Non-zero means the bridge cannot deliver QoS 1/2 to that many sessions right now."
           />
           <DI
@@ -841,7 +847,7 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI
             label="Dropped: Worker Abort"
             value={fmtNum(data.op_queue_dropped_worker_abort)}
-            valueClass={(data.op_queue_dropped_worker_abort ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : ''}
+            tone={(data.op_queue_dropped_worker_abort ?? 0) > 0 && 'red'}
             hint="Accepted ops discarded because their worker aborted — like close_race, a message-loss event, not shedding."
           />
           <DI
@@ -914,7 +920,7 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI
             label="Account API Errors"
             value={fmtNum(data.jetstream_api_errors)}
-            valueClass={(data.jetstream_api_errors ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            tone={(data.jetstream_api_errors ?? 0) > 0 && 'amber'}
             hint="JetStream API errors for the whole NATS account. Read as a ratio against Account API Requests: errors climbing against a flat total means the API is rejecting work."
           />
           <DI
@@ -930,7 +936,7 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI
             label="Stream Ensure Stalls"
             value={fmtNum(data.stream_ensure_stalls)}
-            valueClass={(data.stream_ensure_stalls ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            tone={(data.stream_ensure_stalls ?? 0) > 0 && 'amber'}
             hint="Stream creates still outstanding when the stall watchdog fired. Leading indicator: it increments even when the create then succeeds, so a cluster starting to drop replies shows here before a restart fails."
           />
         </Grid>
@@ -1297,11 +1303,11 @@ function summarizeAction(d: any): string {
 // "expired" are the two states that need operator action, so both render danger;
 // "grace" is a warning (still licensed, running out); "valid" is healthy. Any
 // other/unknown string stays neutral rather than guessing a severity.
-const LICENSE_STATUS_TONES: Record<string, string> = {
-  tampered: 'text-red-600 dark:text-red-400',
-  expired: 'text-red-600 dark:text-red-400',
-  grace: 'text-amber-600 dark:text-amber-400',
-  valid: 'text-green-600 dark:text-green-400',
+const LICENSE_STATUS_TONES: Record<string, 'red' | 'amber' | 'green'> = {
+  tampered: 'red',
+  expired: 'red',
+  grace: 'amber',
+  valid: 'green',
 }
 
 // Banner copy for the license statuses that need action. Same keys as the tones
@@ -1359,7 +1365,7 @@ function LicenseTab({ data }: { data: any }) {
           </div>
         )}
         <Grid>
-          <DI label="Status" value={data.status} valueClass={LICENSE_STATUS_TONES[statusKey]} />
+          <DI label="Status" value={data.status} tone={LICENSE_STATUS_TONES[statusKey]} />
           <DI label="License ID" value={data.license_id || '-'} />
           <DI label="Company" value={data.company || '-'} />
           <DI label="Contact" value={data.contact || '-'} />
@@ -1437,13 +1443,29 @@ function Grid({ children }: { children: React.ReactNode }) {
   return <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 text-sm">{children}</div>
 }
 
-// valueClass carries severity styling for values that have one (see the license
-// status tones); it is appended so callers can only add to the base classes.
-function DI({ label, value, mono, valueClass, hint }: { label: string; value: string; mono?: boolean; valueClass?: string; hint?: string }) {
+// Value tones live here, once. An anomaly tone (amber, red) also renders a
+// non-colour cue, so a row never signals state by colour alone; green marks a
+// healthy value and needs none.
+const VALUE_TONES = {
+  amber: { cls: 'text-amber-600 dark:text-amber-400', cue: 'warning' },
+  red: { cls: 'text-red-600 dark:text-red-400', cue: 'critical' },
+  green: { cls: 'text-green-600 dark:text-green-400', cue: undefined },
+} as const
+
+function DI({ label, value, mono, tone, hint }: { label: string; value: string; mono?: boolean; tone?: keyof typeof VALUE_TONES | false; hint?: string }) {
+  const toned = tone ? VALUE_TONES[tone] : undefined
   return (
     <div className="min-w-0">
       <div className="text-gray-500 dark:text-gray-400 text-xs truncate" title={hint || label}>{label}</div>
-      <div className={`font-medium truncate ${mono ? 'font-mono text-xs' : ''} ${valueClass ?? ''}`} title={value || '-'}>{value || '-'}</div>
+      <div className={`font-medium truncate ${mono ? 'font-mono text-xs' : ''} ${toned?.cls ?? ''}`} title={value || '-'}>
+        {value || '-'}
+        {toned?.cue && (
+          <>
+            <span aria-hidden="true"> ⚠</span>
+            <span className="sr-only"> ({toned.cue}: outside the expected range)</span>
+          </>
+        )}
+      </div>
     </div>
   )
 }

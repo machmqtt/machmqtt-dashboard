@@ -191,9 +191,11 @@ type MQTTMetrics struct {
 	// CompletedDeliveryRecordsEvicted counts records dropped early because that
 	// budget was full. Expected zero: once a record is gone, a JetStream
 	// redelivery of its message is sent again as a new message, a duplicate a QoS 2
-	// client cannot detect.
-	CompletedDeliveryRecords        int64 `json:"completed_delivery_records"`
-	CompletedDeliveryRecordsEvicted int64 `json:"completed_delivery_records_evicted"`
+	// client cannot detect. Both are pointers: a broker before v1.2.1 has no ledger
+	// and duplicates unconditionally, so an absent field must stay nil rather than
+	// read as a healthy 0.
+	CompletedDeliveryRecords        *int64 `json:"completed_delivery_records,omitempty"`
+	CompletedDeliveryRecordsEvicted *int64 `json:"completed_delivery_records_evicted,omitempty"`
 	// RetainedDeliveryTruncated counts SUBSCRIBE filters whose retained matches
 	// exceeded the per-subscribe cap — the subscriber received only the cap's
 	// worth. Counter; any sustained rise means clients are silently missing

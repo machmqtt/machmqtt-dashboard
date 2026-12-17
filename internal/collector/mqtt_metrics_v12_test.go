@@ -130,8 +130,8 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"RetainedDeliveryTruncated", m.RetainedDeliveryTruncated, 30017},
 		{"MsgsDroppedBeforeConnack", m.MsgsDroppedBeforeConnack, 30023},
 		{"MsgsRedeliveryForeignPacketID", m.MsgsRedeliveryForeignPacketID, 30024},
-		{"CompletedDeliveryRecords", m.CompletedDeliveryRecords, 30031},
-		{"CompletedDeliveryRecordsEvicted", m.CompletedDeliveryRecordsEvicted, 30032},
+		{"CompletedDeliveryRecords", derefInt64(t, "CompletedDeliveryRecords", m.CompletedDeliveryRecords), 30031},
+		{"CompletedDeliveryRecordsEvicted", derefInt64(t, "CompletedDeliveryRecordsEvicted", m.CompletedDeliveryRecordsEvicted), 30032},
 		{"MaxConnections", m.MaxConnections, 30018},
 		{"OutboundOverCeilingSweeps", m.OutboundOverCeilingSweeps, 30019},
 		{"OutboundEvictNoCandidateSweeps", m.OutboundEvictNoCandidateSweeps, 30020},
@@ -949,6 +949,34 @@ func TestJTIDenylistGaugesAbsentStayNil(t *testing.T) {
 	scraped := parsePrometheusMetrics("machmqtt_jti_denylist_synced 0\nmachmqtt_jti_denylist_active 0\n")
 	for name, m := range map[string]*MQTTMetrics{"scrape, reported 0": scraped, "push, reported 0": &pushedZero} {
 		if derefInt64(t, name+" synced", m.JTIDenySynced) != 0 || derefInt64(t, name+" active", m.JTIDenyActive) != 0 {
+			t.Errorf("%s: want pointers to 0", name)
+		}
+	}
+}
+
+// TestCompletedDeliveryLedgerAbsentStaysNil pins that a broker before v1.2.1,
+// which has no ledger and duplicates redeliveries unconditionally, leaves both
+// fields nil on the poll and push paths: an expected-zero counter must not read
+// as a healthy 0 there. A reported 0 stays a pointer to 0.
+func TestCompletedDeliveryLedgerAbsentStaysNil(t *testing.T) {
+	var pushed, pushedZero MQTTMetrics
+	if err := json.Unmarshal([]byte(`{"connections_active":3}`), &pushed); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(`{"completed_delivery_records":0,"completed_delivery_records_evicted":0}`), &pushedZero); err != nil {
+		t.Fatal(err)
+	}
+	for name, m := range map[string]*MQTTMetrics{
+		"scrape, lines absent": parsePrometheusMetrics("machmqtt_connections_active 3\n"),
+		"push, keys absent":    &pushed,
+	} {
+		if m.CompletedDeliveryRecords != nil || m.CompletedDeliveryRecordsEvicted != nil {
+			t.Errorf("%s: records/evicted = %v/%v, want nil/nil", name, m.CompletedDeliveryRecords, m.CompletedDeliveryRecordsEvicted)
+		}
+	}
+	scraped := parsePrometheusMetrics("machmqtt_completed_delivery_records 0\nmachmqtt_completed_delivery_records_evicted_total 0\n")
+	for name, m := range map[string]*MQTTMetrics{"scrape, reported 0": scraped, "push, reported 0": &pushedZero} {
+		if derefInt64(t, name+" records", m.CompletedDeliveryRecords) != 0 || derefInt64(t, name+" evicted", m.CompletedDeliveryRecordsEvicted) != 0 {
 			t.Errorf("%s: want pointers to 0", name)
 		}
 	}

@@ -96,9 +96,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Completed-delivery ledger metrics from MachMQTT v1.2.1.** The bridge detail
   page shows how many completed QoS 1/2 delivery records the broker holds and how
   many it dropped early because `mqtt.max_completed_delivery_records` was full.
-  The evicted count is expected to be zero and turns amber when it is not: a
-  dropped record lets a JetStream redelivery of an acknowledged message reach the
-  client as a duplicate, which a QoS 2 client cannot detect.
+  The evicted count is expected to be zero and is flagged, in amber with a
+  warning marker and screen-reader text, when it is not: a dropped record lets a
+  JetStream redelivery of an acknowledged message reach the client as a
+  duplicate, which a QoS 2 client cannot detect. A broker that predates the
+  ledger reports neither value, and both show as "—" rather than a healthy 0.
+- **Anomaly rows no longer rely on colour alone.** Every metric the page tints
+  amber or red now also carries a warning marker and screen-reader text.
 - **Distinct bridge readiness states** — a broker whose `/readyz` answers 503
   with a state body is no longer treated as unreachable: `draining`,
   `jetstream-degraded` and `not ready` are parsed, kept by discovery, counted as

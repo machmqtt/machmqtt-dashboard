@@ -331,19 +331,32 @@ describe('MQTTBridgeDetailPage', () => {
   })
 
   it.each([
-    ['non-zero', 9, /amber/],
-    ['zero', 0, /^(?!.*amber)/],
-  ])('renders the completed-delivery ledger, evicted %s', async (_arm, evicted, evictedClass) => {
+    ['non-zero', 9, true],
+    ['zero', 0, false],
+  ])('renders the completed-delivery ledger, evicted %s', async (_arm, evicted, warns) => {
     // The size gauge is plain state and never warns; only early evictions do,
-    // because each one can turn a JetStream redelivery into a duplicate.
-    const rows: Array<[string, string, number, RegExp]> = [
-      ['completed_delivery_records', 'Completed Delivery Records', 131, /^(?!.*(amber|red))/],
-      ['completed_delivery_records_evicted', 'Completed Delivery Records Evicted', evicted, evictedClass],
+    // because each one can turn a JetStream redelivery into a duplicate. The
+    // warning must be more than a colour: a "warning" cue sits in the row.
+    const rows: Array<[string, string, number, boolean]> = [
+      ['completed_delivery_records', 'Completed Delivery Records', 131, false],
+      ['completed_delivery_records_evicted', 'Completed Delivery Records Evicted', evicted, warns],
     ]
     await openMetricsTab(Object.fromEntries(rows.map(([key, , value]) => [key, value])))
-    for (const [, label, value, tone] of rows) {
+    for (const [, label, value, warned] of rows) {
       const row = (await screen.findByText(label)).parentElement!
-      expect(within(row).getByText(String(value)).className).toMatch(tone)
+      expect(within(row).getByText(String(value), { exact: false })).toBeInTheDocument()
+      const cue = within(row).queryByText(/warning:/)
+      expect(cue !== null).toBe(warned)
+      expect(row.querySelector('[class*="amber"]') !== null).toBe(warned)
+    }
+  })
+
+  it('shows the completed-delivery ledger as absent, not as a healthy 0, for a broker that does not report it', async () => {
+    await openMetricsTab({})
+    for (const label of ['Completed Delivery Records', 'Completed Delivery Records Evicted']) {
+      const row = (await screen.findByText(label)).parentElement!
+      expect(within(row).getByText('—')).toBeInTheDocument()
+      expect(within(row).queryByText(/warning:/)).toBeNull()
     }
   })
 
