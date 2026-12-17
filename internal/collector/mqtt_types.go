@@ -186,6 +186,14 @@ type MQTTMetrics struct {
 	// and an anomaly: expected to be zero, so any non-zero value is a defect in
 	// the broker's packet ID allocation.
 	MsgsRedeliveryForeignPacketID int64 `json:"msgs_redelivery_foreign_packet_id"`
+	// CompletedDeliveryRecords is a gauge: the records of completed QoS 1/2
+	// deliveries held broker-wide, bounded by mqtt.max_completed_delivery_records.
+	// CompletedDeliveryRecordsEvicted counts records dropped early because that
+	// budget was full. Expected zero: once a record is gone, a JetStream
+	// redelivery of its message is sent again as a new message, a duplicate a QoS 2
+	// client cannot detect.
+	CompletedDeliveryRecords        int64 `json:"completed_delivery_records"`
+	CompletedDeliveryRecordsEvicted int64 `json:"completed_delivery_records_evicted"`
 	// RetainedDeliveryTruncated counts SUBSCRIBE filters whose retained matches
 	// exceeded the per-subscribe cap — the subscriber received only the cap's
 	// worth. Counter; any sustained rise means clients are silently missing

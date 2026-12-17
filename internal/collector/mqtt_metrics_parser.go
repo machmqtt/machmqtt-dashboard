@@ -376,6 +376,10 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			m.MsgsDroppedBeforeConnack = parseInt(value)
 		case "machmqtt_client_messages_redelivery_foreign_packet_id_total":
 			m.MsgsRedeliveryForeignPacketID = parseInt(value)
+		case "machmqtt_completed_delivery_records":
+			m.CompletedDeliveryRecords = parseInt(value)
+		case "machmqtt_completed_delivery_records_evicted_total":
+			m.CompletedDeliveryRecordsEvicted = parseInt(value)
 		case "machmqtt_retained_delivery_truncated_total":
 			m.RetainedDeliveryTruncated = parseInt(value)
 		case "machmqtt_max_connections":

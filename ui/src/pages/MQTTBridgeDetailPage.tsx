@@ -583,6 +583,17 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
             valueClass={(data.msgs_redelivery_foreign_packet_id ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
             hint="Redeliveries deferred because the message's original packet ID is owned by another in-flight message. Expected to be zero: any non-zero value means the broker's packet ID allocator let two messages claim one ID."
           />
+          <DI
+            label="Completed Delivery Records"
+            value={fmtNum(data.completed_delivery_records)}
+            hint="Records of completed QoS 1/2 deliveries currently held, broker-wide, so a JetStream redelivery of a message the client already acknowledged is discarded. Gauge, bounded by mqtt.max_completed_delivery_records."
+          />
+          <DI
+            label="Completed Delivery Records Evicted"
+            value={fmtNum(data.completed_delivery_records_evicted)}
+            valueClass={(data.completed_delivery_records_evicted ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : ''}
+            hint="Records dropped early because the budget was full. Expected to be zero: non-zero means a redelivery of an already-completed message can reach the client as a duplicate, which a QoS 2 client cannot detect. Raise mqtt.max_completed_delivery_records or shorten nats.consumer_ack_wait."
+          />
         </Grid>
       </Section>
       <Section title="Server Messages (Broker ↔ NATS)">

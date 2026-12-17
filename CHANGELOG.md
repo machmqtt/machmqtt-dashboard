@@ -93,6 +93,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   capability still running after its licence stopped granting it, and the
   broker's *Unknown Metric Reason* canary (red when non-zero). The fixture's help
   text for four existing families is refreshed from the broker.
+- **Completed-delivery ledger metrics from MachMQTT v1.2.1.** The bridge detail
+  page shows how many completed QoS 1/2 delivery records the broker holds and how
+  many it dropped early because `mqtt.max_completed_delivery_records` was full.
+  The evicted count is expected to be zero and turns amber when it is not: a
+  dropped record lets a JetStream redelivery of an acknowledged message reach the
+  client as a duplicate, which a QoS 2 client cannot detect.
 - **Distinct bridge readiness states** — a broker whose `/readyz` answers 503
   with a state body is no longer treated as unreachable: `draining`,
   `jetstream-degraded` and `not ready` are parsed, kept by discovery, counted as

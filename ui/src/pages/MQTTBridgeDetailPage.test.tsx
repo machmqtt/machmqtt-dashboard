@@ -330,6 +330,23 @@ describe('MQTTBridgeDetailPage', () => {
     }
   })
 
+  it.each([
+    ['non-zero', 9, /amber/],
+    ['zero', 0, /^(?!.*amber)/],
+  ])('renders the completed-delivery ledger, evicted %s', async (_arm, evicted, evictedClass) => {
+    // The size gauge is plain state and never warns; only early evictions do,
+    // because each one can turn a JetStream redelivery into a duplicate.
+    const rows: Array<[string, string, number, RegExp]> = [
+      ['completed_delivery_records', 'Completed Delivery Records', 131, /^(?!.*(amber|red))/],
+      ['completed_delivery_records_evicted', 'Completed Delivery Records Evicted', evicted, evictedClass],
+    ]
+    await openMetricsTab(Object.fromEntries(rows.map(([key, , value]) => [key, value])))
+    for (const [, label, value, tone] of rows) {
+      const row = (await screen.findByText(label)).parentElement!
+      expect(within(row).getByText(String(value)).className).toMatch(tone)
+    }
+  })
+
   it('renders the v1.2.1 token-revocation, NATS-close and unknown-reason counters under their own labels', async () => {
     // Distinct values per row, each looked up inside its own row so a swapped
     // binding fails. Unknown Metric Reason is a broker-bug canary (expected 0),

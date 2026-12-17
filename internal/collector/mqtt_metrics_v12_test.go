@@ -130,6 +130,8 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"RetainedDeliveryTruncated", m.RetainedDeliveryTruncated, 30017},
 		{"MsgsDroppedBeforeConnack", m.MsgsDroppedBeforeConnack, 30023},
 		{"MsgsRedeliveryForeignPacketID", m.MsgsRedeliveryForeignPacketID, 30024},
+		{"CompletedDeliveryRecords", m.CompletedDeliveryRecords, 30031},
+		{"CompletedDeliveryRecordsEvicted", m.CompletedDeliveryRecordsEvicted, 30032},
 		{"MaxConnections", m.MaxConnections, 30018},
 		{"OutboundOverCeilingSweeps", m.OutboundOverCeilingSweeps, 30019},
 		{"OutboundEvictNoCandidateSweeps", m.OutboundEvictNoCandidateSweeps, 30020},
