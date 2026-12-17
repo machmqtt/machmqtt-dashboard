@@ -259,9 +259,11 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		case "machmqtt_jti_denylist_entries":
 			m.JTIDenyEntries = parseInt(value)
 		case "machmqtt_jti_denylist_synced":
-			m.JTIDenySynced = parseInt(value)
+			synced := parseInt(value)
+			m.JTIDenySynced = &synced
 		case "machmqtt_jti_denylist_active":
-			m.JTIDenyActive = parseInt(value)
+			active := parseInt(value)
+			m.JTIDenyActive = &active
 		case "machmqtt_jti_denylist_malformed_total":
 			m.JTIDenyMalformed = parseInt(value)
 		case "machmqtt_jti_denylist_sweep_failures_total":

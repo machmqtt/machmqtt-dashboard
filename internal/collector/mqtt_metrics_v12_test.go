@@ -143,8 +143,8 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"PerClientNATSConnClosed", m.PerClientNATSConnClosed, 30026},
 		{"MetricUnknownReason", m.MetricUnknownReason, 30027},
 		{"JTIDenyEntries", m.JTIDenyEntries, 30028},
-		{"JTIDenySynced", m.JTIDenySynced, 1},
-		{"JTIDenyActive", m.JTIDenyActive, 1},
+		{"JTIDenySynced", derefInt64(t, "JTIDenySynced", m.JTIDenySynced), 1},
+		{"JTIDenyActive", derefInt64(t, "JTIDenyActive", m.JTIDenyActive), 1},
 		{"JTIDenyMalformed", m.JTIDenyMalformed, 30029},
 		{"JTIDenySweepFailures", m.JTIDenySweepFailures, 30030},
 		// The remainder of the cross-repo parity gap: byte, op-queue shedding,
@@ -787,8 +787,8 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 		{"PerClientNATSConnClosed", m.PerClientNATSConnClosed, 115},
 		{"MetricUnknownReason", m.MetricUnknownReason, 116},
 		{"JTIDenyEntries", m.JTIDenyEntries, 117},
-		{"JTIDenySynced", m.JTIDenySynced, 0},
-		{"JTIDenyActive", m.JTIDenyActive, 1},
+		{"JTIDenySynced", derefInt64(t, "JTIDenySynced", m.JTIDenySynced), 0},
+		{"JTIDenyActive", derefInt64(t, "JTIDenyActive", m.JTIDenyActive), 1},
 		{"JTIDenyMalformed", m.JTIDenyMalformed, 118},
 		{"JTIDenySweepFailures", m.JTIDenySweepFailures, 119},
 	}
@@ -907,16 +907,54 @@ func TestParseJTIDenylistGaugesAreIndependent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := parsePrometheusMetrics("machmqtt_jti_denylist_synced " + tc.synced +
 				"\nmachmqtt_jti_denylist_active " + tc.active + "\n")
-			if m.JTIDenySynced != tc.wantSync || m.JTIDenyActive != tc.wantActiv {
-				t.Errorf("synced/active = %d/%d, want %d/%d", m.JTIDenySynced, m.JTIDenyActive, tc.wantSync, tc.wantActiv)
+			synced, active := derefInt64(t, "JTIDenySynced", m.JTIDenySynced), derefInt64(t, "JTIDenyActive", m.JTIDenyActive)
+			if synced != tc.wantSync || active != tc.wantActiv {
+				t.Errorf("synced/active = %d/%d, want %d/%d", synced, active, tc.wantSync, tc.wantActiv)
 			}
 		})
 	}
 }
 
+// derefInt64 reads a pointer gauge, failing the test when it was never parsed.
+func derefInt64(t *testing.T, name string, v *int64) int64 {
+	t.Helper()
+	if v == nil {
+		t.Fatalf("%s is nil, want a parsed value", name)
+	}
+	return *v
+}
+
+// TestJTIDenylistGaugesAbsentStayNil pins that a broker before v1.2.1, which
+// emits neither gauge, leaves both nil on the poll and push paths, while a
+// reported 0 stays a pointer to 0.
+func TestJTIDenylistGaugesAbsentStayNil(t *testing.T) {
+	var pushed MQTTMetrics
+	if err := json.Unmarshal([]byte(`{"connections_active":3}`), &pushed); err != nil {
+		t.Fatal(err)
+	}
+	var pushedZero MQTTMetrics
+	if err := json.Unmarshal([]byte(`{"jti_denylist_synced":0,"jti_denylist_active":0}`), &pushedZero); err != nil {
+		t.Fatal(err)
+	}
+	for name, m := range map[string]*MQTTMetrics{
+		"scrape, lines absent": parsePrometheusMetrics("machmqtt_connections_active 3\n"),
+		"push, keys absent":    &pushed,
+	} {
+		if m.JTIDenySynced != nil || m.JTIDenyActive != nil {
+			t.Errorf("%s: synced/active = %v/%v, want nil/nil", name, m.JTIDenySynced, m.JTIDenyActive)
+		}
+	}
+	scraped := parsePrometheusMetrics("machmqtt_jti_denylist_synced 0\nmachmqtt_jti_denylist_active 0\n")
+	for name, m := range map[string]*MQTTMetrics{"scrape, reported 0": scraped, "push, reported 0": &pushedZero} {
+		if derefInt64(t, name+" synced", m.JTIDenySynced) != 0 || derefInt64(t, name+" active", m.JTIDenyActive) != 0 {
+			t.Errorf("%s: want pointers to 0", name)
+		}
+	}
+}
+
 // TestParseLicenseCapabilityLapsedPerLabel lapses each capability alone, so a
-// label bound to the wrong key cannot pass, and checks the unlabelled and
-// unknown-label lines do not invent a capability.
+// label bound to the wrong key cannot pass, and checks that an unlabelled line
+// invents no capability while a capability the broker adds later is kept.
 func TestParseLicenseCapabilityLapsedPerLabel(t *testing.T) {
 	for _, lapsed := range []string{"clustering", "per_client_jwt", "audit_file"} {
 		t.Run(lapsed, func(t *testing.T) {
@@ -933,6 +971,10 @@ func TestParseLicenseCapabilityLapsedPerLabel(t *testing.T) {
 	}
 	if got := parsePrometheusMetrics("machmqtt_license_capability_lapsed 1\n").LicenseCapabilityLapsed; len(got) != 0 {
 		t.Errorf("an unlabelled sample produced capabilities %v, want none", got)
+	}
+	if got, want := parsePrometheusMetrics("machmqtt_license_capability_lapsed{capability=\"added_later\"} 1\n").LicenseCapabilityLapsed,
+		map[string]int64{"added_later": 1}; !reflect.DeepEqual(got, want) {
+		t.Errorf("an unknown capability label = %v, want %v (kept, not dropped)", got, want)
 	}
 }
 

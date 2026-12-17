@@ -530,8 +530,8 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
         )}
         <Grid>
           <DI label="Entries" value={fmtNum(data.jti_denylist_entries)} hint="Live entries in the revoked-token list: tokens revoked and not yet past their exp plus the clock-skew allowance." />
-          <DI label="Active" value={fmtNum(data.jti_denylist_active)} hint="1 when the broker expects a revoked-token store (OAuth2 with JetStream not disabled); 0 means revocation is off by configuration." />
-          <DI label="Synced" value={fmtNum(data.jti_denylist_synced)} hint="1 when the list has loaded from JetStream (always 1 without OAuth2). Only 0 while Active is 1 is a fault; with JetStream disabled both read 0." />
+          <DI label="Revocation Active" value={fmtState(data.jti_denylist_active, 'Yes', 'No')} hint="1 when the broker expects a revoked-token store (OAuth2 with JetStream not disabled); 0 means revocation is off by configuration." />
+          <DI label="List Synced" value={fmtState(data.jti_denylist_synced, 'Yes', 'No')} hint="1 when the list has loaded from JetStream (always 1 without OAuth2). Only 0 while Active is 1 is a fault; with JetStream disabled both read 0." />
           <DI
             label="Malformed Entries"
             value={fmtNum(data.jti_denylist_malformed)}
@@ -549,7 +549,7 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
       <Section title="License Rejections">
         {lapsedCapabilities.length > 0 && (
           <div className={`mb-3 rounded border px-3 py-2 text-sm ${BANNER_TONES.warning}`}>
-            Running without a licence grant: <span className="font-mono">{lapsedCapabilities.join(', ')}</span>. The broker keeps it running and drops it at the next restart — renew the licence to clear this.
+            Running without a licence grant: <span className="font-mono">{lapsedCapabilities.join(', ')}</span>. Lapsed capabilities keep running until the next restart, then are dropped — renew the licence to clear this.
           </div>
         )}
         <Grid>

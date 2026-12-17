@@ -137,9 +137,12 @@ type MQTTMetrics struct {
 	// serving without revocation, so previously revoked tokens are accepted until
 	// the list loads. JTIDenySynced 0 with JTIDenyActive 0 is configuration, not a
 	// fault.
-	JTIDenyEntries int64 `json:"jti_denylist_entries"`
-	JTIDenySynced  int64 `json:"jti_denylist_synced"`
-	JTIDenyActive  int64 `json:"jti_denylist_active"`
+	// Both are pointers, like NATSServerVersionSupported: a broker before v1.2.1
+	// never reports them, and nil must stay distinguishable from a reported 0
+	// ("serving without revocation") so a mixed fleet is not painted as faulty.
+	JTIDenyEntries int64  `json:"jti_denylist_entries"`
+	JTIDenySynced  *int64 `json:"jti_denylist_synced,omitempty"`
+	JTIDenyActive  *int64 `json:"jti_denylist_active,omitempty"`
 	// JTIDenyMalformed counts bucket entries ignored because the value was not a
 	// Unix time; non-zero means something other than the broker wrote to the
 	// bucket. JTIDenySweepFailures counts expired entries the sweep could not

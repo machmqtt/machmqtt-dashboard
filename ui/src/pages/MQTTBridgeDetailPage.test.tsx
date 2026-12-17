@@ -92,9 +92,9 @@ const license = {
 // the wrong key cannot hide behind a default.
 async function openMetricsTab(snapshot: Record<string, unknown>) {
   const body = {
-    ...snapshot,
     connack_rejected_by_reason: {}, suback_rejected_by_reason: {}, disconnects_sent_by_reason: {},
     uncurated: {}, uncurated_help: {},
+    ...snapshot,
   }
   vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
     const url = String(input)
@@ -251,24 +251,8 @@ describe('MQTTBridgeDetailPage', () => {
       jetstream_transitions: 5,
       op_queue_dropped_worker_abort: 0,
       retained_delivery_truncated: 0,
-      connack_rejected_by_reason: {}, suback_rejected_by_reason: {}, disconnects_sent_by_reason: {},
-      uncurated: {}, uncurated_help: {},
     }
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = String(input)
-      if (url.includes('/metrics/mqtt')) return json({ points: [] })
-      if (url.endsWith('/diag')) return json(nats)
-      if (url.endsWith('/metrics')) return json(unhealthyMetrics)
-      if (url.endsWith('/pool')) return json(pool)
-      if (url.endsWith('/license')) return json(license)
-      if (url.endsWith('/cluster')) return json(cluster)
-      if (url.endsWith('/readyz')) return json({})
-      return json({}, 404)
-    })
-
-    renderPage('viewer')
-    await screen.findByText('JetStream Account')
-    fireEvent.click(screen.getByRole('button', { name: 'Metrics' }))
+    await openMetricsTab(unhealthyMetrics)
     // Live gauge: 0 must render the Unavailable arm with the alert class;
     // flips at 5 (>2) takes the flapping-amber arm. Both are the opposite
     // arms from the rich-render test, whose fixture leaves these fields at 1
@@ -285,24 +269,8 @@ describe('MQTTBridgeDetailPage', () => {
     const unsupportedMetrics = {
       nats_server_version_supported: 0,
       nats_stream_max_consumers: { int_msgs: 2147483647, int_pubrel: -1, int_dlq: 0, int_qos2in: 5000 },
-      connack_rejected_by_reason: {}, suback_rejected_by_reason: {}, disconnects_sent_by_reason: {},
-      uncurated: {}, uncurated_help: {},
     }
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = String(input)
-      if (url.includes('/metrics/mqtt')) return json({ points: [] })
-      if (url.endsWith('/diag')) return json(nats)
-      if (url.endsWith('/metrics')) return json(unsupportedMetrics)
-      if (url.endsWith('/pool')) return json(pool)
-      if (url.endsWith('/license')) return json(license)
-      if (url.endsWith('/cluster')) return json(cluster)
-      if (url.endsWith('/readyz')) return json({})
-      return json({}, 404)
-    })
-
-    renderPage('viewer')
-    await screen.findByText('JetStream Account')
-    fireEvent.click(screen.getByRole('button', { name: 'Metrics' }))
+    await openMetricsTab(unsupportedMetrics)
     const chip = (await screen.findByText('Unsupported')).closest('div')
     expect(chip?.className).toMatch(/amber/)
     // The row is the label's parent: the limit is its sibling, not inside the label.
@@ -314,21 +282,7 @@ describe('MQTTBridgeDetailPage', () => {
   it('shows an unknown NATS version gate, not Unsupported, for a broker that does not report it', async () => {
     // Brokers before v1.2.1 never emit the gauge, and a mixed fleet must not
     // paint every one of them amber.
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = String(input)
-      if (url.includes('/metrics/mqtt')) return json({ points: [] })
-      if (url.endsWith('/diag')) return json(nats)
-      if (url.endsWith('/metrics')) return json({ connack_rejected_by_reason: {}, suback_rejected_by_reason: {}, disconnects_sent_by_reason: {}, uncurated: {}, uncurated_help: {} })
-      if (url.endsWith('/pool')) return json(pool)
-      if (url.endsWith('/license')) return json(license)
-      if (url.endsWith('/cluster')) return json(cluster)
-      if (url.endsWith('/readyz')) return json({})
-      return json({}, 404)
-    })
-
-    renderPage('viewer')
-    await screen.findByText('JetStream Account')
-    fireEvent.click(screen.getByRole('button', { name: 'Metrics' }))
+    await openMetricsTab({})
     const value = (await screen.findByText('NATS Server Version')).nextElementSibling
     expect(value).toHaveTextContent('—')
     expect(value?.className).not.toMatch(/amber/)
@@ -414,6 +368,17 @@ describe('MQTTBridgeDetailPage', () => {
     } else {
       expect(banner).not.toBeInTheDocument()
     }
+  })
+
+  it('shows the revoked-token gauges as unknown, with no banner, for a broker that does not report them', async () => {
+    // Brokers before v1.2.1 never emit the pair; a 0 would read as "serving
+    // without revocation" next to a hint that says synced is always 1 without OAuth2.
+    await openMetricsTab({})
+    for (const label of ['Revocation Active', 'List Synced']) {
+      const value = (await screen.findByText(label)).nextElementSibling
+      expect(value).toHaveTextContent('—')
+    }
+    expect(screen.queryByText(/serving without revocation/)).not.toBeInTheDocument()
   })
 
   it.each([
