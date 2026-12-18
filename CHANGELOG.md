@@ -101,6 +101,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   JetStream redelivery of an acknowledged message reach the client as a
   duplicate, which a QoS 2 client cannot detect. A broker that predates the
   ledger reports neither value, and both show as "—" rather than a healthy 0.
+- **Shared-subscription released counter from MachMQTT v1.2.1.** The bridge detail
+  page shows `machmqtt_shared_subscription_messages_released_total`: shared
+  messages a member held unacknowledged when its connection ended, which go back
+  to the group and reach a member again after `nats.consumer_ack_wait`. It is
+  plain, not an anomaly; a sustained rate means members disconnect while holding
+  work. A broker that predates the counter shows "—".
 - **Anomaly rows no longer rely on colour alone.** Every metric the page tints
   amber or red now also carries a warning marker and screen-reader text.
 - **Distinct bridge readiness states** — a broker whose `/readyz` answers 503

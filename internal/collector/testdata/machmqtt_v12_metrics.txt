@@ -190,6 +190,9 @@ machmqtt_completed_delivery_records 30031
 # HELP machmqtt_completed_delivery_records_evicted_total Records of completed QoS 1/2 deliveries dropped before their time, oldest first, because the broker held more than mqtt.max_completed_delivery_records. Once a record is dropped, a JetStream redelivery of its message (one that crossed the client's acknowledgement, or follows an acknowledgement lost on the way to NATS) is no longer recognised and is sent to the client as a new message under a new packet identifier: a duplicate, which a QoS 2 client cannot detect. Expected to be zero; non-zero means the fleet completes deliveries faster than the budget covers, so raise the budget or shorten nats.consumer_ack_wait.
 # TYPE machmqtt_completed_delivery_records_evicted_total counter
 machmqtt_completed_delivery_records_evicted_total 30032
+# HELP machmqtt_shared_subscription_messages_released_total Shared-subscription messages JetStream had delivered to a member that the member had not acknowledged when its connection ended, whether already sent to it or still waiting for a send slot. Each is released to the group: the member's session keeps nothing of it, and JetStream gives it to a member again once nats.consumer_ack_wait has run out. A sustained rate means members disconnect while holding work, and the group sees those messages up to one nats.consumer_ack_wait late.
+# TYPE machmqtt_shared_subscription_messages_released_total counter
+machmqtt_shared_subscription_messages_released_total 30033
 # HELP machmqtt_retained_delivery_truncated_total SUBSCRIBE filters whose retained matches exceeded the per-subscribe cap, so only the cap's worth was delivered. Non-zero means some subscribers hold an incomplete retained view; the protocol offers no way to tell them.
 # TYPE machmqtt_retained_delivery_truncated_total counter
 machmqtt_retained_delivery_truncated_total 30017

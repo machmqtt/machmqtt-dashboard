@@ -876,6 +876,11 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
             hint="$share/ group durables the broker found deleted and re-created. Each increment means a group member had silently stopped taking its share."
           />
           <DI
+            label="Shared Messages Released"
+            value={fmtOptional(data.shared_msgs_released)}
+            hint="$share/ messages a member held unacknowledged when its connection ended, released back to the group. Each reaches a member again only after nats.consumer_ack_wait. Not an anomaly; a sustained rate means members disconnect while holding work."
+          />
+          <DI
             label="Legacy-Named Consumers"
             value={fmtNum(data.legacy_named_consumers)}
             hint="Durable consumers still on the pre-1.2.0 name. Should fall to zero as persistent sessions reconnect after an upgrade; a floor that never clears means those sessions are not coming back."

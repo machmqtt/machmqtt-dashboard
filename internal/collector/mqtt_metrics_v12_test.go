@@ -132,6 +132,7 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"MsgsRedeliveryForeignPacketID", m.MsgsRedeliveryForeignPacketID, 30024},
 		{"CompletedDeliveryRecords", derefInt64(t, "CompletedDeliveryRecords", m.CompletedDeliveryRecords), 30031},
 		{"CompletedDeliveryRecordsEvicted", derefInt64(t, "CompletedDeliveryRecordsEvicted", m.CompletedDeliveryRecordsEvicted), 30032},
+		{"SharedMsgsReleased", derefInt64(t, "SharedMsgsReleased", m.SharedMsgsReleased), 30033},
 		{"MaxConnections", m.MaxConnections, 30018},
 		{"OutboundOverCeilingSweeps", m.OutboundOverCeilingSweeps, 30019},
 		{"OutboundEvictNoCandidateSweeps", m.OutboundEvictNoCandidateSweeps, 30020},
@@ -978,6 +979,33 @@ func TestCompletedDeliveryLedgerAbsentStaysNil(t *testing.T) {
 	for name, m := range map[string]*MQTTMetrics{"scrape, reported 0": scraped, "push, reported 0": &pushedZero} {
 		if derefInt64(t, name+" records", m.CompletedDeliveryRecords) != 0 || derefInt64(t, name+" evicted", m.CompletedDeliveryRecordsEvicted) != 0 {
 			t.Errorf("%s: want pointers to 0", name)
+		}
+	}
+}
+
+// TestSharedMsgsReleasedAbsentStaysNil pins that a broker before v1.2.1, which
+// has no such counter, leaves the field nil on the poll and push paths, and that
+// a reported 0 stays a pointer to 0.
+func TestSharedMsgsReleasedAbsentStaysNil(t *testing.T) {
+	var pushed, pushedZero MQTTMetrics
+	if err := json.Unmarshal([]byte(`{"connections_active":3}`), &pushed); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(`{"shared_msgs_released":0}`), &pushedZero); err != nil {
+		t.Fatal(err)
+	}
+	for name, m := range map[string]*MQTTMetrics{
+		"scrape, line absent": parsePrometheusMetrics("machmqtt_connections_active 3\n"),
+		"push, key absent":    &pushed,
+	} {
+		if m.SharedMsgsReleased != nil {
+			t.Errorf("%s: released = %d, want nil", name, *m.SharedMsgsReleased)
+		}
+	}
+	scraped := parsePrometheusMetrics("machmqtt_shared_subscription_messages_released_total 0\n")
+	for name, m := range map[string]*MQTTMetrics{"scrape, reported 0": scraped, "push, reported 0": &pushedZero} {
+		if derefInt64(t, name, m.SharedMsgsReleased) != 0 {
+			t.Errorf("%s: want pointer to 0", name)
 		}
 	}
 }

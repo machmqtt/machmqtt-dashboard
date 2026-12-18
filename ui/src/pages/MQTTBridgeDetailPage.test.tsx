@@ -351,6 +351,18 @@ describe('MQTTBridgeDetailPage', () => {
     }
   })
 
+  it.each([
+    ['reported', { shared_msgs_released: 77 }, '77'],
+    ['unreported', {}, '—'],
+  ])('renders shared messages released as a plain row, %s', async (_arm, snapshot, shown) => {
+    // Not an anomaly: no warning cue and no tint, whatever the value.
+    await openMetricsTab(snapshot)
+    const row = (await screen.findByText('Shared Messages Released')).parentElement!
+    expect(within(row).getByText(shown)).toBeInTheDocument()
+    expect(within(row).queryByText(/warning:/)).toBeNull()
+    expect(row.querySelector('[class*="amber"], [class*="red"]')).toBeNull()
+  })
+
   it('shows the completed-delivery ledger as absent, not as a healthy 0, for a broker that does not report it', async () => {
     await openMetricsTab({})
     for (const label of ['Completed Delivery Records', 'Completed Delivery Records Evicted']) {
