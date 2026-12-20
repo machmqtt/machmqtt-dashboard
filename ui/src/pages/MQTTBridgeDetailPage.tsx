@@ -322,14 +322,16 @@ function fmtOptional(v: number | null | undefined): string {
 }
 
 // WILL_RESTORE_OUTCOMES lists what the start-up restore pass can do with a stored
-// will, in the order the broker documents them. Only the two outcomes that leave
-// a will unpublished or contested warn; the rest are normal.
+// will, in the order the broker documents them. Only owner_undetermined warns:
+// not_claimed is expected whenever several instances start while a will's owner
+// is down, so a count there is normal. The outcomes are not a partition: a will
+// re-armed at start-up can later be counted again as not_claimed when its timer fires.
 const WILL_RESTORE_OUTCOMES: { key: string; label: string; warn: boolean; hint: string }[] = [
-  { key: 'fired', label: 'Restored: Fired', warn: false, hint: 'Stored wills found at start-up that were overdue with no running owner, published by this instance.' },
+  { key: 'fired', label: 'Restored: Fired', warn: false, hint: 'Stored wills found at start-up that were overdue with no running owner, claimed here for publishing. A will dropped after that is counted in machmqtt_will_dropped_total, a published one in machmqtt_will_published_total.' },
   { key: 'rearmed', label: 'Restored: Re-armed', warn: false, hint: 'Stored wills found at start-up that were not yet due with no running owner; this instance armed the delay timer.' },
   { key: 'owner_live', label: 'Restored: Owner Live', warn: false, hint: 'Stored wills left to the running instance that owns the session. The normal outcome when an instance starts beside serving peers.' },
   { key: 'owner_undetermined', label: 'Restored: Owner Undetermined', warn: true, hint: 'Stored wills left unpublished because the owner could not be asked (lease unreadable, no answer in time, cluster coordination failed to start, or the wills bucket stopped answering). A due will stays unpublished until its owner or the next instance start acts on it. Alert on any increase.' },
-  { key: 'not_claimed', label: 'Restored: Not Claimed', warn: true, hint: 'Wills this instance went to publish whose stored entry was gone, replaced or could not be removed: another instance published it, or the client connected again. Expected when several instances start while a will owner is down.' },
+  { key: 'not_claimed', label: 'Restored: Not Claimed', warn: false, hint: 'Wills this instance went to publish, at start-up or when a re-armed timer fired, whose stored entry was gone, replaced or could not be removed: another instance published it, or the client connected again. Expected when several instances start while a will owner is down. Outcomes are not a partition: a re-armed will can also count here later.' },
 ]
 
 // fmtState renders a broker 0/1 state gauge. Zero is a reported value here, not

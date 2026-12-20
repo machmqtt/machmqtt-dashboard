@@ -383,9 +383,10 @@ describe('MQTTBridgeDetailPage', () => {
     }
   })
 
-  it.each(WILL_RESTORE_ROWS.slice(3))('flags a will-restore %s count with a warning cue beyond colour, and no other outcome', async (key, label) => {
-    const all = { fired: 5, rearmed: 5, owner_live: 5, owner_undetermined: 0, not_claimed: 0 }
-    await openMetricsTab({ will_restore: { ...all, [key]: 2 } })
+  it.each(WILL_RESTORE_ROWS.slice(3, 4))('flags a will-restore %s count with a warning cue beyond colour, and no other outcome', async (key, label) => {
+    // not_claimed is non-zero too: it is expected when instances start together, so it must not warn.
+    const counts = { fired: 5, rearmed: 5, owner_live: 5, owner_undetermined: 0, not_claimed: 3 }
+    await openMetricsTab({ will_restore: { ...counts, [key]: 2 } })
     const value = (await screen.findByText(label)).nextElementSibling!
     expect(value).toHaveTextContent('2')
     expect(value.textContent).toMatch(/⚠/)

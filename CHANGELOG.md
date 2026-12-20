@@ -109,11 +109,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   work. A broker that predates the counter shows "—".
 - **Will-restore outcomes from MachMQTT v1.2.1.** The Will Messages section shows
   `machmqtt_will_restore_total` by outcome: stored wills an instance found at
-  start-up that it fired, re-armed, left to a running owner (`owner_live`), left
-  because the owner could not be asked (`owner_undetermined`), or found already
-  taken (`not_claimed`). `owner_undetermined` and `not_claimed` carry a warning
-  marker when above zero; the first means a due will stays unpublished. A broker
-  that predates the counter shows "—".
+  start-up that it claimed for publishing (`fired`; see
+  `machmqtt_will_published_total` and `machmqtt_will_dropped_total` for what
+  became of it), re-armed, left to a running owner (`owner_live`), left because
+  the owner could not be asked (`owner_undetermined`), or found already taken
+  (`not_claimed`). Only `owner_undetermined` carries a warning marker when above
+  zero, because it means a due will stays unpublished; `not_claimed` is expected
+  when several instances start together. A broker that predates the counter
+  shows "—".
 - **Anomaly rows no longer rely on colour alone.** Every metric the page tints
   amber or red now also carries a warning marker and screen-reader text.
 - **Distinct bridge readiness states** — a broker whose `/readyz` answers 503

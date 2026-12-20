@@ -162,8 +162,11 @@ type MQTTMetrics struct {
 	// not_claimed to the stored wills this broker instance found at start-up and
 	// handled that way. owner_undetermined means a due will is left unpublished
 	// because its owner could not be asked; not_claimed means another instance
-	// published it or the client reconnected. Always carries every outcome on a
-	// broker that emits it; nil on one before v1.2.1, which must not read as 0.
+	// published it or the client reconnected, at start-up or when a re-armed
+	// timer fired, and is expected when several instances start together. The
+	// outcomes are not a partition: a rearmed will can later also count as
+	// not_claimed. Always carries every outcome on a broker that emits it; nil on
+	// one before v1.2.1, which must not read as 0.
 	WillRestore map[string]int64 `json:"will_restore,omitempty"`
 
 	// --- License feature-gate rejections ---
