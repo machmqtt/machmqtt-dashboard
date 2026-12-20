@@ -31,9 +31,13 @@ func Gap(x int) int {
 printf '%s' "$base_src" > "$toy/internal/p/p.go"
 printf 'package p\n\nimport "testing"\n\nfunc TestBase(t *testing.T) { _ = Base() }\n' > "$toy/internal/p/p_test.go"
 git -C "$toy" init -q
-git -C "$toy" add -A
-git -C "$toy" -c user.name=t -c user.email=t@invalid commit -qm baseline
-baseline="$(git -C "$toy" rev-parse HEAD)"
+# commit_baseline: commit the toy as it stands and print the commit.
+commit_baseline() {
+  git -C "$toy" add -A
+  git -C "$toy" -c user.name=t -c user.email=t@invalid commit -qm baseline
+  git -C "$toy" rev-parse HEAD
+}
+baseline="$(commit_baseline)"
 
 branch='
 func Branch(x int) int {
@@ -55,18 +59,25 @@ func TestBranch(t *testing.T) { _ = Branch(5) }
 '
 
 # gremlins_prints <lines>: a stand-in for `go run ...gremlins` that prints a fixed
-# report, for cases a real run cannot produce (an output without a label).
+# report, for cases a real run cannot produce (an output without a label). It also
+# copies $stub/report.json, when a case wrote one, to the --output path.
 gremlins_prints() {
-    printf '#!/bin/sh\nprintf "%%s\\n" %s\n' "$(printf "'%s' " "$@")" > "$stub/go"
+  rm -f "$stub/report.json"
+  {
+    printf '#!/bin/sh\n'
+    printf 'while [ $# -gt 0 ]; do [ "$1" = --output ] && out="$2"; shift; done\n'
+    printf '[ -f "%s/report.json" ] && cp "%s/report.json" "$out"\n' "$stub" "$stub"
+    printf 'printf "%%s\\n" %s\n' "$(printf "'%s' " "$@")"
+  } > "$stub/go"
   chmod +x "$stub/go"
 }
 
-# case <name> <expected exit> <message that must appear> <source appended> <test appended> [stub] [p.go rewritten to this first]
+# case <name> <expected exit> <message that must appear> <source appended> <test appended> [stub] [p.go rewritten to this first] [baseline commit]
 # The message is asserted too: an exit 1 alone cannot tell the refusal under test
 # from the toy failing to build.
 case_() {
-  local name="$1" want="$2" msg="$3" src="$4" tst="$5" use_stub="${6:-}" rewrite="${7:-}" got
-  git -C "$toy" reset -q --hard "$baseline"
+  local name="$1" want="$2" msg="$3" src="$4" tst="$5" use_stub="${6:-}" rewrite="${7:-}" base="${8:-$baseline}" got
+  git -C "$toy" reset -q --hard "$base"
   git -C "$toy" clean -qfd
   if [[ -n "$rewrite" ]]; then
     printf '%s' "$rewrite" > "$toy/internal/p/p.go"
@@ -74,7 +85,7 @@ case_() {
   printf '%s' "$src" >> "$toy/internal/p/p.go"
   printf '%s' "$tst" >> "$toy/internal/p/p_test.go"
   got=0
-  (cd "$toy" && GREMLINS_TIMEOUT_COEFFICIENT=100 GO="${use_stub:+$stub/go}" GREMLINS_DIFF="$baseline" bash scripts/test-mutation-go.sh) >"$toy/last.log" 2>&1 || got=$?
+  (cd "$toy" && GREMLINS_TIMEOUT_COEFFICIENT=100 GO="${use_stub:+$stub/go}" GREMLINS_DIFF="$base" bash scripts/test-mutation-go.sh) >"$toy/last.log" 2>&1 || got=$?
   if [[ "$got" == "$want" ]] && grep -qE -- "$msg" "$toy/last.log"; then
     printf 'ok    %s -> exit %s\n' "$name" "$got"
   else
@@ -96,16 +107,23 @@ case_ 'a change with nothing to mutate is refused' 1 "printed no 'Killed' count"
 fields_src=$'\ntype Cfg struct {\n\tName string\n\tPort int\n}\n\nfunc Kind(k string) string {\n\tvar out string\n\tswitch k {\n\tcase "a":\n\t\tout = "A"\n\tcase "b":\n\t\tout = "B"\n\t}\n\treturn out\n}\n'
 # Gremlins skips (rather than omits) the mutants it finds outside the diff, so the
 # baseline needs one unchanged mutable operator for that report to appear.
-plain_baseline="$baseline"
 printf 'package p\n\nfunc Unchanged(x int) bool { return x > 0 }\n' > "$toy/internal/p/unchanged.go"
-git -C "$toy" add -A
-git -C "$toy" -c user.name=t -c user.email=t@invalid commit -qm 'baseline with an unchanged operator'
-baseline="$(git -C "$toy" rev-parse HEAD)"
-case_ 'a change that only adds fields and cases is not applicable' 0 'not applicable' "$fields_src" ''
+skippable_baseline="$(commit_baseline)"
+case_ 'a change that only adds fields and cases is not applicable' 0 'not applicable' "$fields_src" '' '' '' "$skippable_baseline"
 # The same report but with a mutable function nothing tests: skipped > 0 as above,
 # yet not_covered > 0, which is untested code and must still be refused.
-case_ 'mutable code no test reaches is refused despite skipped candidates' 1 '\(2 were reported NOT COVERED\)' $'\nfunc Untested(x int) bool {\n\treturn x < 3\n}\n' ''
-baseline="$plain_baseline"
+case_ 'mutable code no test reaches is refused despite skipped candidates' 1 '\(2 were reported NOT COVERED\)' $'\nfunc Untested(x int) bool {\n\treturn x < 3\n}\n' '' '' '' "$skippable_baseline"
+# Not viable mutants are also tested=0, so a report of them is no evidence of
+# "nothing to mutate".
+gremlins_prints 'Killed: 0, Lived: 0, Not covered: 0' 'Timed out: 0, Not viable: 3, Skipped: 10'
+case_ 'not viable mutants are not "not applicable"' 1 'ran no mutants' "$fields_src" '' stub
+# A Skipped mutant on a line this change added means gremlins mis-mapped the diff
+# (the toy's p.go has 10 lines, so line 12 is the appended Cfg type).
+gremlins_prints 'Killed: 0, Lived: 0, Not covered: 0' 'Timed out: 0, Not viable: 0, Skipped: 1'
+printf '{"files":[{"file_name":"internal/p/p.go","mutations":[{"type":"X","status":"SKIPPED","line":12,"column":1}]}]}' > "$stub/report.json"
+case_ 'a skipped mutant on an added line is refused' 1 'diff mapping failed' "$fields_src" '' stub
+printf '{"files":[{"file_name":"internal/p/p.go","mutations":[{"type":"X","status":"SKIPPED","line":3,"column":1}]}]}' > "$stub/report.json"
+case_ 'a skipped mutant outside the added lines is not applicable' 0 'not applicable' "$fields_src" '' stub
 # Gremlins maps a diff hunk to one range as long as its added-line count. Two
 # edits around the spacer share one default-context hunk, so without zero context
 # it mutates only the first (its mutant killed) and never reaches the second,

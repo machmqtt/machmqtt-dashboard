@@ -63,6 +63,8 @@ if git -C "$work_dir" diff --quiet HEAD -- '*.go' ':(exclude)*_test.go'; then
 fi
 
 mkdir -p "$report_dir"
+# A report left by an earlier run must not be read as this one's.
+rm -f "$report_dir/gremlins.json"
 mutation_log="$work_dir/gremlins.out"
 (
   cd "$work_dir"
@@ -93,10 +95,10 @@ mutation_log="$work_dir/gremlins.out"
 
 # Gremlins v0.6.0 never fails on its own --threshold-* flags: a run with every
 # mutant LIVED ("Test efficacy: 0.00%") exits 0, so the thresholds are enforced
-# here from the printed counts. It also skips mutants it cannot attribute to the
-# diff and reports the rest as NOT COVERED when no test reaches them, again at
-# 0% and exit 0; a run that tested nothing is not a pass either. Mutant coverage
-# is the share of mutants a test reaches at all.
+# here from the printed counts. A run that tested nothing is not a pass either:
+# it exits 0 at 0% when no test reaches the mutants (NOT COVERED), or when it
+# cannot attribute any to the diff (SKIPPED). Mutant coverage is the share of
+# mutants a test reaches at all.
 min_efficacy=90
 min_mutant_coverage=95
 max_timed_out_pct=10
@@ -111,17 +113,42 @@ count() {
   fi
   echo "$value"
 }
-killed=$(count Killed); lived=$(count Lived); uncovered=$(count 'Not covered'); timed_out=$(count 'Timed out'); skipped=$(count Skipped)
+# skipped_on_added_lines prints "file:line" for each Skipped mutant in
+# gremlins.json that lies on a line added by the diff gremlins was given.
+skipped_on_added_lines() {
+  local added
+  added="$(git -C "$work_dir" -c diff.context=0 diff -U0 HEAD -- '*.go' ':(exclude)*_test.go' | awk '
+    /^\+\+\+ b\// { file = substr($0, 7) }
+    /^@@/ {
+      split($3, range, ",")
+      first = substr(range[1], 2) + 0
+      count = (range[2] == "") ? 1 : range[2] + 0
+      for (i = 0; i < count; i++) print file ":" first + i
+    }')"
+  jq -r '.files[] | .file_name as $f | .mutations[] | select(.status == "SKIPPED") | "\($f):\(.line)"' \
+    "$report_dir/gremlins.json" | grep -Fxf <(printf '%s\n' "$added") || true
+}
+
+killed=$(count Killed); lived=$(count Lived); uncovered=$(count 'Not covered'); timed_out=$(count 'Timed out'); skipped=$(count Skipped); not_viable=$(count 'Not viable')
 tested=$((killed + lived + timed_out))
-echo "mutation counts: killed=$killed lived=$lived timed_out=$timed_out not_covered=$uncovered skipped=$skipped tested=$tested${GREMLINS_TIMEOUT_COEFFICIENT:+ timeout_coefficient=$GREMLINS_TIMEOUT_COEFFICIENT}"
-# A diff that only adds struct fields or switch cases differs as code (so the
-# empty-diff check above passes it) but carries no operator gremlins can mutate:
-# it reports every candidate Skipped as outside the diff and tests none (#453).
-# That is "nothing applicable", decided here from gremlins' own report so the
-# gate and the mutator cannot disagree. A NOT COVERED mutant is untested code and
-# still refuses below, as does a report with no candidates at all.
-if (( tested == 0 && uncovered == 0 && skipped > 0 )); then
-  echo "mutation gate not applicable: gremlins found no mutable operator on the changed lines ($skipped candidates skipped); nothing to test."
+echo "mutation counts: killed=$killed lived=$lived timed_out=$timed_out not_covered=$uncovered skipped=$skipped not_viable=$not_viable tested=$tested${GREMLINS_TIMEOUT_COEFFICIENT:+ timeout_coefficient=$GREMLINS_TIMEOUT_COEFFICIENT}"
+# A diff that only adds struct fields or switch cases (or only deletes lines)
+# differs as code, so the empty-diff check above passes it, but carries no
+# operator gremlins can mutate: every mutant it finds lies outside the diff and is
+# reported Skipped, and none is tested (#453). That is "nothing applicable". The
+# decision is read from gremlins' own report so the gate and the mutator cannot
+# disagree. It must not hide a failure of gremlins' own diff mapping, so it also
+# requires that no NOT COVERED or NOT VIABLE mutant exists and that no Skipped
+# mutant (gremlins.json lists them whatever --output-statuses says) sits on a
+# line the diff added.
+if (( tested == 0 && uncovered == 0 && not_viable == 0 && skipped > 0 )); then
+  on_changed_lines="$(skipped_on_added_lines)"
+  if [[ -n "$on_changed_lines" ]]; then
+    echo "error: gremlins skipped mutants on lines this change added, so its diff mapping failed:" >&2
+    echo "$on_changed_lines" >&2
+    exit 1
+  fi
+  echo "mutation gate not applicable: gremlins found no mutable operator on the changed lines ($skipped mutants outside the diff); nothing to test."
   exit 0
 fi
 if (( tested == 0 )); then
