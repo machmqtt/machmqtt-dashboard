@@ -233,6 +233,9 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			}
 		case "machmqtt_scram_sessions_active":
 			m.ScramSessionsActive = parseInt(value)
+		case "machmqtt_scram_sessions_refused_total":
+			refused := parseInt(value)
+			m.ScramSessionsRefused = &refused
 		case "machmqtt_auth_failure_tracker_entries":
 			m.AuthFailureTrackerEntries = parseInt(value)
 
@@ -591,6 +594,9 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			m.DeadLetterWriteFailed = parseInt(value)
 		case "machmqtt_outbound_queue_dropped_total":
 			m.OutboundQueueDropped = parseInt(value)
+		case "machmqtt_outbound_control_reserve_used_total":
+			used := parseInt(value)
+			m.OutboundControlReserveUsed = &used
 		case "machmqtt_outbound_evictions_total":
 			m.OutboundEvictions = parseInt(value)
 		case "machmqtt_outbound_stall_evictions_total":

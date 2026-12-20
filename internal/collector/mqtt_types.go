@@ -110,6 +110,12 @@ type MQTTMetrics struct {
 	AuthFailWebhookDenied      int64 `json:"auth_fail_webhook_denied"`
 	AuthFailWebhookUnavailable int64 `json:"auth_fail_webhook_unavailable"`
 	ScramSessionsActive        int64 `json:"scram_sessions_active"`
+	// ScramSessionsRefused counts SCRAM exchanges refused with CONNACK 0x89
+	// because the session table (auth.scram_max_sessions) was full. Expected
+	// zero: sustained growth means a flood of half-open exchanges or a cap below
+	// mqtt.max_connections. A pointer: a broker without the counter must stay nil
+	// rather than read as a healthy 0.
+	ScramSessionsRefused *int64 `json:"scram_sessions_refused,omitempty"`
 	// AuthFailureTrackerEntries is the live entry count of the bounded
 	// credential-lockout tracker; a value pinned at the configured cap means
 	// eviction pressure, not merely activity.
@@ -353,7 +359,13 @@ type MQTTMetrics struct {
 	PoisonMessagesTerminated int64 `json:"poison_messages_terminated"`
 	DeadLetterWriteFailed    int64 `json:"dead_letter_write_failed"`
 	OutboundQueueDropped     int64 `json:"outbound_queue_dropped"`
-	OutboundEvictions        int64 `json:"outbound_evictions"`
+	// OutboundControlReserveUsed counts replies the broker had to queue from the
+	// fixed control reserve because a client's data queue was full. Non-zero means
+	// a client is draining slowly, not necessarily that it stopped: a slow but
+	// live client uses the reserve too. A pointer: a broker without the counter
+	// must stay nil rather than read as a healthy 0.
+	OutboundControlReserveUsed *int64 `json:"outbound_control_reserve_used,omitempty"`
+	OutboundEvictions          int64  `json:"outbound_evictions"`
 	// OutboundStallEvictions counts connections evicted because their outbound
 	// buffer stayed non-empty-and-undrainable past mqtt.write_timeout (a stuck
 	// slow consumer); OutboundStalledConns is the gauge of connections currently

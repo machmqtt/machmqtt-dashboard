@@ -87,6 +87,9 @@ machmqtt_oauth2_token_cache_evictions_total 2058
 # HELP machmqtt_scram_sessions_active Number of in-progress SCRAM-SHA-256 enhanced-auth sessions (step-0 sent, step-1 not yet received or timed out).
 # TYPE machmqtt_scram_sessions_active gauge
 machmqtt_scram_sessions_active 1225
+# HELP machmqtt_scram_sessions_refused_total SCRAM-SHA-256 exchanges refused with CONNACK 0x89 (Server busy) because the session table (auth.scram_max_sessions) was full. Admitted exchanges are never evicted, and a refusal is not an authentication failure. Sustained growth means a flood of half-open exchanges or a cap below mqtt.max_connections.
+# TYPE machmqtt_scram_sessions_refused_total counter
+machmqtt_scram_sessions_refused_total 30039
 # HELP machmqtt_auth_failure_tracker_entries Live per-source entries in the credential-lockout tracker. The tracker is bounded and evicts unlocked entries at its cap (locked-out entries are never evicted), so a value pinned at the cap indicates eviction pressure — a credential flood using fresh usernames, or a cap too small for this deployment.
 # TYPE machmqtt_auth_failure_tracker_entries gauge
 machmqtt_auth_failure_tracker_entries 1232
@@ -344,6 +347,9 @@ machmqtt_oversized_dropped_total 1624
 # TYPE machmqtt_acl_denied_total counter
 machmqtt_acl_denied_total{action="publish"} 1820
 machmqtt_acl_denied_total{action="subscribe"} 1827
+# HELP machmqtt_outbound_control_reserve_used_total Replies the broker must send (PINGRESP, acknowledgements, DISCONNECT) that were queued only because a client's outbound data queue was full, from the fixed 4 KiB control reserve. Non-zero means a client is not draining its connection fast enough; if the reserve is spent too the connection is closed and counted by machmqtt_outbound_queue_dropped_total.
+# TYPE machmqtt_outbound_control_reserve_used_total counter
+machmqtt_outbound_control_reserve_used_total 30040
 # HELP machmqtt_outbound_queue_dropped_total Connections killed because the outbound write queue exceeded max_outbound_queue_bytes (policy=disconnect). For per-message drops (policy=drop), see machmqtt_qos0_messages_shed_total.
 # TYPE machmqtt_outbound_queue_dropped_total counter
 machmqtt_outbound_queue_dropped_total 1659

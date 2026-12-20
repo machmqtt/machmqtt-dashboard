@@ -133,6 +133,8 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"CompletedDeliveryRecords", derefInt64(t, "CompletedDeliveryRecords", m.CompletedDeliveryRecords), 30031},
 		{"CompletedDeliveryRecordsEvicted", derefInt64(t, "CompletedDeliveryRecordsEvicted", m.CompletedDeliveryRecordsEvicted), 30032},
 		{"SharedMsgsReleased", derefInt64(t, "SharedMsgsReleased", m.SharedMsgsReleased), 30033},
+		{"ScramSessionsRefused", derefInt64(t, "ScramSessionsRefused", m.ScramSessionsRefused), 30039},
+		{"OutboundControlReserveUsed", derefInt64(t, "OutboundControlReserveUsed", m.OutboundControlReserveUsed), 30040},
 		{"MaxConnections", m.MaxConnections, 30018},
 		{"OutboundOverCeilingSweeps", m.OutboundOverCeilingSweeps, 30019},
 		{"OutboundEvictNoCandidateSweeps", m.OutboundEvictNoCandidateSweeps, 30020},
@@ -1012,6 +1014,58 @@ func TestSharedMsgsReleasedAbsentStaysNil(t *testing.T) {
 		if derefInt64(t, name, m.SharedMsgsReleased) != 0 {
 			t.Errorf("%s: want pointer to 0", name)
 		}
+	}
+}
+
+// TestScramRefusedAndControlReserveAbsentStayNil pins, for each of the two
+// counters, that a broker without it leaves the field nil on the poll and push
+// paths (an expected-zero counter must not read as a healthy 0), that a reported
+// 0 stays a pointer to 0, and that a reported value lands in its own field.
+func TestScramRefusedAndControlReserveAbsentStayNil(t *testing.T) {
+	cases := []struct {
+		name, family, key string
+		field             func(*MQTTMetrics) *int64
+	}{
+		{"ScramSessionsRefused", "machmqtt_scram_sessions_refused_total", "scram_sessions_refused", func(m *MQTTMetrics) *int64 { return m.ScramSessionsRefused }},
+		{"OutboundControlReserveUsed", "machmqtt_outbound_control_reserve_used_total", "outbound_control_reserve_used", func(m *MQTTMetrics) *int64 { return m.OutboundControlReserveUsed }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var pushed, pushedZero, pushedSet MQTTMetrics
+			for body, into := range map[string]*MQTTMetrics{
+				`{"connections_active":3}`: &pushed,
+				`{"` + c.key + `":0}`:      &pushedZero,
+				`{"` + c.key + `":7}`:      &pushedSet,
+			} {
+				if err := json.Unmarshal([]byte(body), into); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for name, m := range map[string]*MQTTMetrics{
+				"scrape, line absent": parsePrometheusMetrics("machmqtt_connections_active 3\n"),
+				"push, key absent":    &pushed,
+			} {
+				if got := c.field(m); got != nil {
+					t.Errorf("%s: %s = %d, want nil", name, c.name, *got)
+				}
+			}
+			for name, m := range map[string]*MQTTMetrics{
+				"scrape, reported 0": parsePrometheusMetrics(c.family + " 0\n"),
+				"push, reported 0":   &pushedZero,
+			} {
+				if got := derefInt64(t, name, c.field(m)); got != 0 {
+					t.Errorf("%s: %s = %d, want 0", name, c.name, got)
+				}
+			}
+			for name, m := range map[string]*MQTTMetrics{
+				"scrape, reported 7": parsePrometheusMetrics(c.family + " 7\n"),
+				"push, reported 7":   &pushedSet,
+			} {
+				if got := derefInt64(t, name, c.field(m)); got != 7 {
+					t.Errorf("%s: %s = %d, want 7", name, c.name, got)
+				}
+			}
+		})
 	}
 }
 

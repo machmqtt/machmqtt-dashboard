@@ -523,6 +523,12 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI label="Webhook Unavailable" value={fmtNum(data.auth_fail_webhook_unavailable)} />
           <DI label="Other" value={fmtNum(data.auth_fail_other)} />
           <DI label="SCRAM Sessions Active" value={fmtNum(data.scram_sessions_active)} />
+          <DI
+            label="SCRAM Sessions Refused"
+            value={fmtOptional(data.scram_sessions_refused)}
+            tone={(data.scram_sessions_refused ?? 0) > 0 && 'amber'}
+            hint="SCRAM-SHA-256 exchanges refused with CONNACK 0x89 (Server busy) because the session table (auth.scram_max_sessions) was full. Expected to be zero, and not an authentication failure. Sustained growth means a flood of half-open exchanges or a cap below mqtt.max_connections."
+          />
           <DI label="NATS Enforcement Fallback" value={fmtNum(data.nats_enforcement_fallback)} />
           <DI label="NATS Enforcement Denied" value={fmtNum(data.nats_enforcement_denied)} />
           <DI
@@ -722,6 +728,12 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI label="Poison Terminated" value={fmtNum(data.poison_messages_terminated)} />
           <DI label="DLQ Write Failed" value={fmtNum(data.dead_letter_write_failed)} />
           <DI label="Outbound Queue Dropped" value={fmtNum(data.outbound_queue_dropped)} />
+          <DI
+            label="Outbound Control Reserve Used"
+            value={fmtOptional(data.outbound_control_reserve_used)}
+            tone={(data.outbound_control_reserve_used ?? 0) > 0 && 'amber'}
+            hint="Replies the broker had to send (PINGRESP, acknowledgements, DISCONNECT) that were queued from the fixed 4 KiB control reserve only because a client's outbound data queue was full. Expected to be near zero: any increase means a client is draining too slowly, though not necessarily stopped. If the reserve is spent too, the connection is closed and counted in Outbound Queue Dropped."
+          />
           <DI label="Outbound Evictions" value={fmtNum(data.outbound_evictions)} />
           <DI label="Outbound Stall Evictions" value={fmtNum(data.outbound_stall_evictions)} />
           <DI label="Outbound Stalled Conns" value={fmtNum(data.outbound_stalled_conns)} />
