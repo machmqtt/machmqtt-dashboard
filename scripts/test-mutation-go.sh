@@ -111,9 +111,19 @@ count() {
   fi
   echo "$value"
 }
-killed=$(count Killed); lived=$(count Lived); uncovered=$(count 'Not covered'); timed_out=$(count 'Timed out')
+killed=$(count Killed); lived=$(count Lived); uncovered=$(count 'Not covered'); timed_out=$(count 'Timed out'); skipped=$(count Skipped)
 tested=$((killed + lived + timed_out))
-echo "mutation counts: killed=$killed lived=$lived timed_out=$timed_out not_covered=$uncovered tested=$tested${GREMLINS_TIMEOUT_COEFFICIENT:+ timeout_coefficient=$GREMLINS_TIMEOUT_COEFFICIENT}"
+echo "mutation counts: killed=$killed lived=$lived timed_out=$timed_out not_covered=$uncovered skipped=$skipped tested=$tested${GREMLINS_TIMEOUT_COEFFICIENT:+ timeout_coefficient=$GREMLINS_TIMEOUT_COEFFICIENT}"
+# A diff that only adds struct fields or switch cases differs as code (so the
+# empty-diff check above passes it) but carries no operator gremlins can mutate:
+# it reports every candidate Skipped as outside the diff and tests none (#453).
+# That is "nothing applicable", decided here from gremlins' own report so the
+# gate and the mutator cannot disagree. A NOT COVERED mutant is untested code and
+# still refuses below, as does a report with no candidates at all.
+if (( tested == 0 && uncovered == 0 && skipped > 0 )); then
+  echo "mutation gate not applicable: gremlins found no mutable operator on the changed lines ($skipped candidates skipped); nothing to test."
+  exit 0
+fi
 if (( tested == 0 )); then
   echo "error: gremlins ran no mutants against baseline $baseline_ref" >&2
   echo "       ($uncovered were reported NOT COVERED). A 0% score is not a pass." >&2

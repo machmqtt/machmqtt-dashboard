@@ -89,6 +89,23 @@ case_ 'tests that assert every branch pass' 0 'mutation counts: killed=[1-9].* t
 case_ 'tests that ignore the result are refused' 1 'mutants survived' "$branch" "$ignoring"
 case_ 'a function no test reaches is refused' 1 'NOT COVERED by any test' "$branch"$'\nfunc Unreached(x int) int {\n\tif x > 0 {\n\t\treturn 1\n\t}\n\treturn 2\n}\n' "$asserting"
 case_ 'a change with nothing to mutate is refused' 1 "printed no 'Killed' count" $'\nfunc Noop() {}\n' ''
+# Changes that add struct fields or switch cases carry no operator gremlins can
+# mutate, yet differ as code, so the gate cannot know that in advance (#453).
+# Gremlins then prints counts of zero with every candidate line Skipped; that is
+# "nothing applicable to mutate", not a run that tested nothing.
+fields_src=$'\ntype Cfg struct {\n\tName string\n\tPort int\n}\n\nfunc Kind(k string) string {\n\tvar out string\n\tswitch k {\n\tcase "a":\n\t\tout = "A"\n\tcase "b":\n\t\tout = "B"\n\t}\n\treturn out\n}\n'
+# Gremlins skips (rather than omits) the mutants it finds outside the diff, so the
+# baseline needs one unchanged mutable operator for that report to appear.
+plain_baseline="$baseline"
+printf 'package p\n\nfunc Unchanged(x int) bool { return x > 0 }\n' > "$toy/internal/p/unchanged.go"
+git -C "$toy" add -A
+git -C "$toy" -c user.name=t -c user.email=t@invalid commit -qm 'baseline with an unchanged operator'
+baseline="$(git -C "$toy" rev-parse HEAD)"
+case_ 'a change that only adds fields and cases is not applicable' 0 'not applicable' "$fields_src" ''
+# The same report but with a mutable function nothing tests: skipped > 0 as above,
+# yet not_covered > 0, which is untested code and must still be refused.
+case_ 'mutable code no test reaches is refused despite skipped candidates' 1 '\(2 were reported NOT COVERED\)' $'\nfunc Untested(x int) bool {\n\treturn x < 3\n}\n' ''
+baseline="$plain_baseline"
 # Gremlins maps a diff hunk to one range as long as its added-line count. Two
 # edits around the spacer share one default-context hunk, so without zero context
 # it mutates only the first (its mutant killed) and never reaches the second,
