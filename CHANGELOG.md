@@ -122,8 +122,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   0x89 because the session table was full) beside the SCRAM sessions gauge, and
   `machmqtt_outbound_control_reserve_used_total` (replies queued from the fixed
   control reserve because a client's data queue was full) beside the outbound
-  queue counters. Both carry a warning marker when above zero: a refusal means a
-  flood of half-open exchanges or a cap below `mqtt.max_connections`, and reserve
+  queue counters. Both carry a warning marker when above zero: sustained growth in
+  refusals means a flood of half-open exchanges or a cap below
+  `mqtt.max_connections`, and reserve
   use means a client is draining slowly, not necessarily that it stopped. A broker
   that predates either counter shows "—".
 - **Anomaly rows no longer rely on colour alone.** Every metric the page tints

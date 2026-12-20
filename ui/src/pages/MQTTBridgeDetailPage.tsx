@@ -732,7 +732,7 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
             label="Outbound Control Reserve Used"
             value={fmtOptional(data.outbound_control_reserve_used)}
             tone={(data.outbound_control_reserve_used ?? 0) > 0 && 'amber'}
-            hint="Replies the broker had to send (PINGRESP, acknowledgements, DISCONNECT) that were queued from the fixed 4 KiB control reserve only because a client's outbound data queue was full. Expected to be near zero: any increase means a client is draining too slowly, though not necessarily stopped. If the reserve is spent too, the connection is closed and counted in Outbound Queue Dropped."
+            hint="Replies the broker had to send (PINGRESP, acknowledgements, DISCONNECT) that were queued from the fixed 4 KiB control reserve only because a client's outbound data queue was full. Expected to stay at zero, so any use is flagged: an increase means a client is draining too slowly, though not necessarily stopped. If the reserve is spent too, the connection is closed and counted in Outbound Queue Dropped."
           />
           <DI label="Outbound Evictions" value={fmtNum(data.outbound_evictions)} />
           <DI label="Outbound Stall Evictions" value={fmtNum(data.outbound_stall_evictions)} />
