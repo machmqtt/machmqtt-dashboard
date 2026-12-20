@@ -688,6 +688,13 @@ machmqtt_retained_verify_failures_total 1687
 # HELP machmqtt_will_verify_failures_total Pending delayed-will entries skipped because their signed envelope did not verify (unsigned pre-v1.2 record, client-id/KV-key mismatch, or HMAC mismatch). Those wills are NOT fired. A burst right after upgrading to v1.2 is expected and self-clearing; sustained non-zero means a cluster HMAC-key mismatch or tampering with the will bucket.
 # TYPE machmqtt_will_verify_failures_total counter
 machmqtt_will_verify_failures_total 1694
+# HELP machmqtt_will_restore_total Stored wills found by this instance's start-up restore pass, by outcome. fired: overdue, no running owner, claimed here for publishing (a will dropped after that is counted in machmqtt_will_dropped_total). rearmed: not yet due, no running owner, delay timer armed here. owner_live: left to the running instance that owns the session. owner_undetermined: left stored because the owner could not be asked (lease unreadable, liveness request unanswered, or cluster coordination failed to start), or because the wills bucket stopped answering before the pass reached it; a due will stays unpublished until its owner or the next instance start acts on it. not_claimed: about to be published here, at start-up or when a re-armed timer fired, but the stored entry was gone, replaced or could not be removed (another instance published it, or the client connected again).
+# TYPE machmqtt_will_restore_total counter
+machmqtt_will_restore_total{outcome="fired"} 30034
+machmqtt_will_restore_total{outcome="rearmed"} 30035
+machmqtt_will_restore_total{outcome="owner_live"} 30036
+machmqtt_will_restore_total{outcome="owner_undetermined"} 30037
+machmqtt_will_restore_total{outcome="not_claimed"} 30038
 # HELP machmqtt_session_verify_failures_total Session KV entries that failed verification (client-id/KV-key mismatch, HMAC mismatch, or an unsigned record once MACHMQTT_SESSION_SIGNING_REQUIRED is set) and were treated as ABSENT. The affected client resumes with Session Present=0: its subscriptions and queued QoS 1/2 messages are gone. Sustained non-zero means MACHMQTT_CLUSTER_HMAC_KEY differs across nodes, or something is writing into the session bucket that should not be. Stays zero when MACHMQTT_CLUSTER_HMAC_KEY is unset, because verification is then skipped entirely — a flat zero is NOT evidence that records are being verified.
 # TYPE machmqtt_session_verify_failures_total counter
 machmqtt_session_verify_failures_total 20155

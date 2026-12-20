@@ -158,6 +158,13 @@ type MQTTMetrics struct {
 	// grants it. The broker drops it at the next restart; renewing the licence
 	// clears it. Always carries every capability on a broker that emits it.
 	LicenseCapabilityLapsed map[string]int64 `json:"license_capability_lapsed,omitempty"`
+	// WillRestore maps fired, rearmed, owner_live, owner_undetermined and
+	// not_claimed to the stored wills this broker instance found at start-up and
+	// handled that way. owner_undetermined means a due will is left unpublished
+	// because its owner could not be asked; not_claimed means another instance
+	// published it or the client reconnected. Always carries every outcome on a
+	// broker that emits it; nil on one before v1.2.1, which must not read as 0.
+	WillRestore map[string]int64 `json:"will_restore,omitempty"`
 
 	// --- License feature-gate rejections ---
 	LicenseRejectedAuthMethod    int64 `json:"license_rejected_auth_method"`

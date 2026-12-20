@@ -206,6 +206,7 @@ func TestParseV12FixtureReasonMaps(t *testing.T) {
 		{"DisconnectsSentByReason", m.DisconnectsSentByReason, map[string]int64{"0x82": 51, "0x8E": 52, "0x93": 53}},
 		// Every label is present, the lapsed one distinguishable by its value.
 		{"LicenseCapabilityLapsed", m.LicenseCapabilityLapsed, map[string]int64{"clustering": 0, "per_client_jwt": 1, "audit_file": 0}},
+		{"WillRestore", m.WillRestore, map[string]int64{"fired": 30034, "rearmed": 30035, "owner_live": 30036, "owner_undetermined": 30037, "not_claimed": 30038}},
 		// -1 is the broker's "no limit" and must survive parsing as -1.
 		{"NATSStreamMaxConsumers", m.NATSStreamMaxConsumers, map[string]int64{"int_msgs": 2071, "int_pubrel": -1}},
 	}
@@ -727,6 +728,7 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 			"jti_denylist_malformed": 118,
 			"jti_denylist_sweep_failures": 119,
 			"license_capability_lapsed": {"clustering": 1, "per_client_jwt": 0, "audit_file": 0},
+			"will_restore": {"fired": 1, "rearmed": 2, "owner_live": 3, "owner_undetermined": 4, "not_claimed": 5},
 			"publish_latency_buckets": [1, 2, 3, 0, 4, 5, 6, 7, 8, 9],
 			"publish_latency_count": 50,
 			"qos2_sync_persist_duration_count": 11,
@@ -826,7 +828,7 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 		"consumers_awaiting_reattach", "reattach_sweep_duration_ms",
 		"auth_fail_token_revoked", "per_client_nats_conn_closed", "metric_unknown_reason",
 		"jti_denylist_entries", "jti_denylist_synced", "jti_denylist_active",
-		"jti_denylist_malformed", "jti_denylist_sweep_failures", "license_capability_lapsed",
+		"jti_denylist_malformed", "jti_denylist_sweep_failures", "license_capability_lapsed", "will_restore",
 	} {
 		if value, ok := m.Uncurated[key]; ok {
 			t.Errorf("%s is curated but was still captured as uncurated (%v)", key, value)
@@ -843,6 +845,9 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 	}
 	if want := (map[string]int64{"clustering": 1, "per_client_jwt": 0, "audit_file": 0}); !reflect.DeepEqual(m.LicenseCapabilityLapsed, want) {
 		t.Errorf("LicenseCapabilityLapsed = %v, want %v", m.LicenseCapabilityLapsed, want)
+	}
+	if want := (map[string]int64{"fired": 1, "rearmed": 2, "owner_live": 3, "owner_undetermined": 4, "not_claimed": 5}); !reflect.DeepEqual(m.WillRestore, want) {
+		t.Errorf("WillRestore = %v, want %v", m.WillRestore, want)
 	}
 	if want := (map[string]int64{"int_msgs": 2147483647, "int_pubrel": -1}); !reflect.DeepEqual(m.NATSStreamMaxConsumers, want) {
 		t.Errorf("NATSStreamMaxConsumers = %v, want %v", m.NATSStreamMaxConsumers, want)
@@ -1036,6 +1041,47 @@ func TestParseLicenseCapabilityLapsedPerLabel(t *testing.T) {
 	}
 }
 
+// TestParseWillRestorePerOutcome sets each outcome alone, so a label bound to
+// the wrong key cannot pass, and checks that a broker without the family leaves
+// the map nil on both paths (absent is not zero), an unlabelled line invents no
+// outcome and an outcome the broker adds later is kept.
+func TestParseWillRestorePerOutcome(t *testing.T) {
+	outcomes := []string{"fired", "rearmed", "owner_live", "owner_undetermined", "not_claimed"}
+	for _, set := range outcomes {
+		t.Run(set, func(t *testing.T) {
+			want := map[string]int64{}
+			var body strings.Builder
+			for _, outcome := range outcomes {
+				want[outcome] = 0
+				if outcome == set {
+					want[outcome] = 7
+				}
+				fmt.Fprintf(&body, "machmqtt_will_restore_total{outcome=%q} %d\n", outcome, want[outcome])
+			}
+			if got := parsePrometheusMetrics(body.String()).WillRestore; !reflect.DeepEqual(got, want) {
+				t.Errorf("WillRestore = %v, want %v", got, want)
+			}
+		})
+	}
+	var pushed MQTTMetrics
+	if err := json.Unmarshal([]byte(`{"connections_active":3}`), &pushed); err != nil {
+		t.Fatal(err)
+	}
+	if got := parsePrometheusMetrics("machmqtt_connections_active 3\n").WillRestore; got != nil {
+		t.Errorf("scrape without the family: WillRestore = %v, want nil", got)
+	}
+	if pushed.WillRestore != nil {
+		t.Errorf("push without the key: WillRestore = %v, want nil", pushed.WillRestore)
+	}
+	if got := parsePrometheusMetrics("machmqtt_will_restore_total 1\n").WillRestore; len(got) != 0 {
+		t.Errorf("an unlabelled sample produced outcomes %v, want none", got)
+	}
+	if got, want := parsePrometheusMetrics("machmqtt_will_restore_total{outcome=\"added_later\"} 1\n").WillRestore,
+		map[string]int64{"added_later": 1}; !reflect.DeepEqual(got, want) {
+		t.Errorf("an unknown outcome label = %v, want %v (kept, not dropped)", got, want)
+	}
+}
+
 // TestParseV12FixtureFullyCurated pins that a body containing only curated
 // families captures nothing: the Uncurated maps exist for genuinely unknown
 // metrics, not as a duplicate of the typed fields.
@@ -1156,6 +1202,7 @@ func TestParsePrometheusUnknownLabelValueCaptured(t *testing.T) {
 		"machmqtt_pool_slot_in_msgs_total":          true,
 		"machmqtt_pool_slot_out_msgs_total":         true,
 		"machmqtt_nats_stream_max_consumers":        true, // stream= is the stream's name, keyed into a map
+		"machmqtt_will_restore_total":               true, // outcome= keys a map that keeps every value, so an outcome added later still shows
 		"machmqtt_license_capability_lapsed":        true, // capability= keys a map that keeps every value, so a capability added later still shows
 	}
 	accumulated := map[string]func(*MQTTMetrics) int64{

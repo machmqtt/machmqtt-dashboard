@@ -363,6 +363,39 @@ describe('MQTTBridgeDetailPage', () => {
     expect(row.querySelector('[class*="amber"], [class*="red"]')).toBeNull()
   })
 
+  const WILL_RESTORE_ROWS = [
+    ['fired', 'Restored: Fired'],
+    ['rearmed', 'Restored: Re-armed'],
+    ['owner_live', 'Restored: Owner Live'],
+    ['owner_undetermined', 'Restored: Owner Undetermined'],
+    ['not_claimed', 'Restored: Not Claimed'],
+  ] as const
+
+  it.each([
+    ['reported, all outcomes', { fired: 1, rearmed: 2, owner_live: 3, owner_undetermined: 0, not_claimed: 0 }],
+    ['older broker, key absent', undefined],
+  ])('renders each will-restore outcome beside its own count, %s', async (_arm, willRestore) => {
+    await openMetricsTab({ will_restore: willRestore })
+    for (const [key, label] of WILL_RESTORE_ROWS) {
+      const value = (await screen.findByText(label)).nextElementSibling!
+      expect(value).toHaveTextContent(willRestore ? String(willRestore[key]) : '—')
+      expect(value.textContent).not.toMatch(/warning:|⚠/)
+    }
+  })
+
+  it.each(WILL_RESTORE_ROWS.slice(3))('flags a will-restore %s count with a warning cue beyond colour, and no other outcome', async (key, label) => {
+    const all = { fired: 5, rearmed: 5, owner_live: 5, owner_undetermined: 0, not_claimed: 0 }
+    await openMetricsTab({ will_restore: { ...all, [key]: 2 } })
+    const value = (await screen.findByText(label)).nextElementSibling!
+    expect(value).toHaveTextContent('2')
+    expect(value.textContent).toMatch(/⚠/)
+    expect(within(value as HTMLElement).getByText(/warning/)).toBeInTheDocument()
+    for (const [otherKey, otherLabel] of WILL_RESTORE_ROWS) {
+      if (otherKey === key) continue
+      expect((await screen.findByText(otherLabel)).nextElementSibling!.textContent).not.toMatch(/⚠/)
+    }
+  })
+
   it('shows the completed-delivery ledger as absent, not as a healthy 0, for a broker that does not report it', async () => {
     await openMetricsTab({})
     for (const label of ['Completed Delivery Records', 'Completed Delivery Records Evicted']) {

@@ -277,6 +277,13 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			if capability := extractLabel(line, "capability"); capability != "" {
 				m.LicenseCapabilityLapsed[capability] = parseInt(value)
 			}
+		case "machmqtt_will_restore_total":
+			if m.WillRestore == nil {
+				m.WillRestore = map[string]int64{}
+			}
+			if outcome := extractLabel(line, "outcome"); outcome != "" {
+				m.WillRestore[outcome] = parseInt(value)
+			}
 
 		// --- License feature-gate rejections ---
 		case "machmqtt_license_feature_rejected_total":

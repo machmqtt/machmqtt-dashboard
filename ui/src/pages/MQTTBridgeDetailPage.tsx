@@ -321,6 +321,17 @@ function fmtOptional(v: number | null | undefined): string {
   return v == null ? '—' : fmtNum(v)
 }
 
+// WILL_RESTORE_OUTCOMES lists what the start-up restore pass can do with a stored
+// will, in the order the broker documents them. Only the two outcomes that leave
+// a will unpublished or contested warn; the rest are normal.
+const WILL_RESTORE_OUTCOMES: { key: string; label: string; warn: boolean; hint: string }[] = [
+  { key: 'fired', label: 'Restored: Fired', warn: false, hint: 'Stored wills found at start-up that were overdue with no running owner, published by this instance.' },
+  { key: 'rearmed', label: 'Restored: Re-armed', warn: false, hint: 'Stored wills found at start-up that were not yet due with no running owner; this instance armed the delay timer.' },
+  { key: 'owner_live', label: 'Restored: Owner Live', warn: false, hint: 'Stored wills left to the running instance that owns the session. The normal outcome when an instance starts beside serving peers.' },
+  { key: 'owner_undetermined', label: 'Restored: Owner Undetermined', warn: true, hint: 'Stored wills left unpublished because the owner could not be asked (lease unreadable, no answer in time, cluster coordination failed to start, or the wills bucket stopped answering). A due will stays unpublished until its owner or the next instance start acts on it. Alert on any increase.' },
+  { key: 'not_claimed', label: 'Restored: Not Claimed', warn: true, hint: 'Wills this instance went to publish whose stored entry was gone, replaced or could not be removed: another instance published it, or the client connected again. Expected when several instances start while a will owner is down.' },
+]
+
 // fmtState renders a broker 0/1 state gauge. Zero is a reported value here, not
 // an absent one, so it gets a word rather than a number.
 function fmtState(v: number | null | undefined, whenOne: string, whenZero: string): string {
@@ -628,6 +639,10 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
           <DI label="Persist Failed: Queue Full" value={fmtNum(data.will_persist_failed_queue_full)} />
           <DI label="Stale Clears Issued" value={fmtNum(data.will_stale_clear_attempted)} hint="Stale-will clears the broker issued on session resume." />
           <DI label="Stale Clears Skipped" value={fmtNum(data.will_stale_clear_skipped)} hint="Resumes where a stale-will clear was judged unnecessary and skipped." />
+          {WILL_RESTORE_OUTCOMES.map(({ key, label, warn, hint }) => {
+            const count: number | undefined = data.will_restore?.[key]
+            return <DI key={key} label={label} value={fmtOptional(count)} tone={warn && (count ?? 0) > 0 && 'amber'} hint={hint} />
+          })}
         </Grid>
         <p className="text-xs text-gray-400 mt-2">A one-time burst of <em>Verify Failures</em> is expected after upgrading the broker across the signed-wills boundary; a sustained rise means stored wills are failing verification and not firing.</p>
       </Section>
