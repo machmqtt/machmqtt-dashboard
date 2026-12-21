@@ -3,7 +3,7 @@ module loadgen
 go 1.27.5
 
 require (
-	github.com/eclipse/paho.golang v0.23.0
+	github.com/eclipse/paho.golang v0.24.0
 	github.com/nats-io/nats.go v1.56.0
 )
 
