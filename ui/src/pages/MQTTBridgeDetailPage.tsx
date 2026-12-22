@@ -14,6 +14,9 @@ type Tab = 'nats' | 'metrics' | 'pool' | 'cluster' | 'license' | 'config' | 'adm
 // Each refresh issues live admin-API fetches to the bridge, so keep it moderate.
 const REFRESH_INTERVAL = 5_000
 
+const MTLS_FALLBACK_HINT =
+  'Connections for which no certificate identity could be used while mqtt.tls.identity_source was configured. With auth.type none they are refused; otherwise the CONNECT username was used.'
+
 // NATS's own max_payload default. A bridge that pushes its metrics does not
 // report the server's value.
 const DEFAULT_NATS_MAX_PAYLOAD = 1_048_576
@@ -607,9 +610,9 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Webhook Inflight Rejected" value={fmtNum(data.auth_webhook_inflight_rejected)} />
           <DI label="Failure Tracker Entries" value={fmtNum(data.auth_failure_tracker_entries)} />
           <DI label="Credential Expiry Disconnects" value={fmtNum(data.credential_expiry_disconnects)} />
-          <DI label="mTLS Fallback: License" value={fmtNum(data.mtls_identity_fallback_license)} hint="Connections for which no certificate identity could be used while mqtt.tls.identity_source was configured. With auth.type none they are refused; otherwise the CONNECT username was used. mqtt.tls.identity_source requires a Scale-band license." />
-          <DI label="mTLS Fallback: No Match" value={fmtNum(data.mtls_identity_fallback_no_match)} hint="Connections for which no certificate identity could be used while mqtt.tls.identity_source was configured. With auth.type none they are refused; otherwise the CONNECT username was used. The verified certificate carried no usable or an ambiguous CN/SAN." />
-          <DI label="mTLS Fallback: No Cert" value={fmtNum(data.mtls_identity_fallback_no_cert)} hint="Connections for which no certificate identity could be used while mqtt.tls.identity_source was configured. With auth.type none they are refused; otherwise the CONNECT username was used. The client presented no client certificate, so no certificate identity was verified." />
+          <DI label="mTLS Fallback: License" value={fmtNum(data.mtls_identity_fallback_license)} hint={`${MTLS_FALLBACK_HINT} mqtt.tls.identity_source requires a Scale-band license.`} />
+          <DI label="mTLS Fallback: No Match" value={fmtNum(data.mtls_identity_fallback_no_match)} hint={`${MTLS_FALLBACK_HINT} The verified certificate carried no usable or an ambiguous CN/SAN.`} />
+          <DI label="mTLS Fallback: No Cert" value={fmtNum(data.mtls_identity_fallback_no_cert)} hint={`${MTLS_FALLBACK_HINT} The client presented no client certificate, so no certificate identity was verified.`} />
         </Grid>
         <p className="text-xs text-gray-400 mt-2">Webhook fields are populated only when <span className="font-mono">auth.type</span> is <span className="font-mono">http</span>.</p>
       </Section>
