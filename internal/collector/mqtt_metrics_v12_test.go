@@ -372,6 +372,24 @@ func TestParseV12FixtureFamilyGates(t *testing.T) {
 	}
 }
 
+// TestNewFamiliesSetTheirGate parses each family alone, so no other family in
+// the body can be what set the gate.
+func TestNewFamiliesSetTheirGate(t *testing.T) {
+	sessionsUp := func(m *MQTTMetrics) bool { return m.SessionsUp }
+	for family, gate := range map[string]func(*MQTTMetrics) bool{
+		"machmqtt_session_discards_owed":                      sessionsUp,
+		"machmqtt_session_discards_refused_total":             sessionsUp,
+		"machmqtt_session_discards_abandoned_total":           sessionsUp,
+		"machmqtt_session_owner_unknown_retries_total":        sessionsUp,
+		"machmqtt_session_handover_teardown_unfinished_total": sessionsUp,
+		"machmqtt_cluster_takeover_release_timeouts_total":    func(m *MQTTMetrics) bool { return m.ClusterEnabled },
+	} {
+		if !gate(parsePrometheusMetrics(family + " 0\n")) {
+			t.Errorf("%s alone did not set its family gate", family)
+		}
+	}
+}
+
 // TestParseSparseBodyLeavesGroupsAbsent is the negative half of the gating
 // rule: a broker with no license manager, no reactor and no pool renders none
 // of those families, and the dashboard must report them absent rather than
@@ -1054,11 +1072,11 @@ func TestSharedMsgsReleasedAbsentStaysNil(t *testing.T) {
 	}
 }
 
-// TestExpectedZeroCountersAbsentStayNil pins, for each optional scalar in its
+// TestOptionalScalarsAbsentStayNil pins, for each optional scalar in its
 // table, that a broker without it leaves the field nil on the poll and push
 // paths (absent must not read as a reported 0), that a reported
 // 0 stays a pointer to 0, and that a reported value lands in its own field.
-func TestExpectedZeroCountersAbsentStayNil(t *testing.T) {
+func TestOptionalScalarsAbsentStayNil(t *testing.T) {
 	cases := []struct {
 		name, family, key string
 		field             func(*MQTTMetrics) *int64

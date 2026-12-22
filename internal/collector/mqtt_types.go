@@ -169,13 +169,14 @@ type MQTTMetrics struct {
 	LicenseCapabilityLapsed map[string]int64 `json:"license_capability_lapsed,omitempty"`
 	// WillRestore maps fired, rearmed, owner_live, owner_undetermined and
 	// not_claimed to the stored wills this broker instance's restore passes (at
-	// start-up, and when an instance is found dead) handled that way. owner_undetermined means a due will is left unpublished
-	// because its owner could not be asked; not_claimed means another instance
-	// published it or the client reconnected, in a pass or when a re-armed
-	// timer fired, and is expected when several instances start together. The
-	// outcomes are not a partition: a rearmed will can later also count as
-	// not_claimed. Always carries every outcome on a broker that emits it; nil on
-	// one before v1.2.1, which must not read as 0.
+	// start-up, and when an instance is found dead) handled that way.
+	// owner_undetermined means a due will is left unpublished because its owner
+	// could not be asked; not_claimed means another instance published it or the
+	// client reconnected, in a pass or when a re-armed timer fired, and is
+	// expected when several instances start together. The outcomes are not a
+	// partition: a rearmed will can later also count as not_claimed. Always
+	// carries every outcome on a broker that emits it; nil on one before v1.2.1,
+	// which must not read as 0.
 	WillRestore map[string]int64 `json:"will_restore,omitempty"`
 
 	// --- License feature-gate rejections ---
@@ -299,8 +300,9 @@ type MQTTMetrics struct {
 	// SUBSCRIBE's duplicate-suppression set was full, so a duplicate is possible
 	// but nothing is lost. ReplaceOwedUnconfirmed counts core-push-to-durable
 	// replaces whose wait for the old subscription to drain ended in a broker
-	// panic, a possible loss under [MQTT-3.8.4-4]; a slow drain is not counted. Pointers: a broker without the
-	// counters must stay nil rather than read as a healthy 0.
+	// panic, a possible loss under [MQTT-3.8.4-4]; a slow drain is not counted.
+	// Pointers: a broker without the counters must stay nil rather than read as a
+	// healthy 0.
 	ReplaceOverlapDedupeOverflow *int64 `json:"replace_overlap_dedupe_overflow,omitempty"`
 	ReplaceOwedUnconfirmed       *int64 `json:"replace_owed_unconfirmed,omitempty"`
 	HookVetoes                   int64  `json:"hook_vetoes"`
@@ -597,7 +599,8 @@ type MQTTMetrics struct {
 	// SessionSweepExpired counts stored sessions this instance's sweeps
 	// discarded, SessionSweepSkipped (by reason) those they left in place.
 	// SessionSweepCompleted is not a count: it is the Unix time the fleet's last
-	// completed sweep began, the same on every instance, 0 before the first.
+	// completed sweep began. 0 means none yet, or that this instance takes no
+	// part in the sweep or has not read the shared mark.
 	SessionSweepExpired   *int64           `json:"session_sweep_expired,omitempty"`
 	SessionSweepSkipped   map[string]int64 `json:"session_sweep_skipped,omitempty"`
 	SessionSweepCompleted *int64           `json:"session_sweep_completed,omitempty"`

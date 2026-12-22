@@ -14,6 +14,10 @@ type Tab = 'nats' | 'metrics' | 'pool' | 'cluster' | 'license' | 'config' | 'adm
 // Each refresh issues live admin-API fetches to the bridge, so keep it moderate.
 const REFRESH_INTERVAL = 5_000
 
+// NATS's own max_payload default. A bridge that pushes its metrics does not
+// report the server's value.
+const DEFAULT_NATS_MAX_PAYLOAD = 1_048_576
+
 // Hoisted so the array references are stable across renders — inline arrays would
 // defeat TimeSeriesChart's memo and re-render recharts on every 5s poll.
 const CONN_LINES: LineDef[] = [
@@ -329,9 +333,13 @@ function CounterDI({ label, count, tone, hint }: Omit<CounterRow, 'key'> & { cou
   return <DI label={label} value={fmtOptional(count)} tone={(count ?? 0) > 0 && tone} hint={hint} />
 }
 
-// labelledCounters renders one row per label value of a counter family.
-function labelledCounters(counts: Record<string, number> | undefined, rows: CounterRow[]) {
-  return rows.map(({ key, ...row }) => <CounterDI key={key} count={counts?.[key]} {...row} />)
+// labelledCounters renders one row per label value of a counter family. A value
+// a newer broker adds gets a plain row under its own name rather than none.
+function labelledCounters(prefix: string, counts: Record<string, number> | undefined, rows: CounterRow[]) {
+  const unknown = Object.keys(counts ?? {})
+    .filter((key) => !rows.some((row) => row.key === key))
+    .map((key) => ({ key, label: `${prefix}: ${key}`, hint: 'A value this dashboard does not know yet; see the broker documentation.' }))
+  return [...rows, ...unknown].map(({ key, ...row }: CounterRow) => <CounterDI key={key} count={counts?.[key]} {...row} />)
 }
 
 // WILL_RESTORE_OUTCOMES lists what a restore pass can do with a stored
@@ -343,7 +351,7 @@ const WILL_RESTORE_OUTCOMES: CounterRow[] = [
   { key: 'fired', label: 'Restored: Fired', hint: 'Stored wills a restore pass (at start-up, and when an instance is found dead) found overdue with no running owner, claimed here for publishing. A will dropped after that is counted in machmqtt_will_dropped_total, a published one in machmqtt_will_published_total.' },
   { key: 'rearmed', label: 'Restored: Re-armed', hint: 'Stored wills a restore pass found not yet due with no running owner; this instance armed the delay timer.' },
   { key: 'owner_live', label: 'Restored: Owner Live', hint: 'Stored wills left to the running instance that owns the session. The normal outcome when an instance starts beside serving peers.' },
-  { key: 'owner_undetermined', label: 'Restored: Owner Undetermined', tone: 'amber', hint: 'Stored wills left unpublished because the owner could not be asked (lease unreadable, no answer in time, cluster coordination failed to start, or the wills bucket stopped answering). A due will stays unpublished until its owner or a later pass acts on it. Alert on any increase.' },
+  { key: 'owner_undetermined', label: 'Restored: Owner Undetermined', tone: 'amber', hint: 'Stored wills left unpublished because the owner could not be asked (lease unreadable, no answer in time, cluster coordination failed to start, or the wills bucket stopped answering). A due will stays unpublished until its owner or a later pass acts on it, and it is counted again on every pass that leaves it. Alert on any increase.' },
   { key: 'not_claimed', label: 'Restored: Not Claimed', hint: 'Wills this instance went to publish, in a restore pass or when a re-armed timer fired, whose stored entry was gone, replaced or could not be removed: another instance published it, or the client connected again. Expected when several instances start while a will owner is down. Outcomes are not a partition: a re-armed will can also count here later.' },
 ]
 
@@ -377,17 +385,18 @@ function fmtHeadroom(v: number | undefined): string {
   return v == null || v < 0 ? '—' : fmtBytes(v)
 }
 
-// The broker calls the stream possibly full below the NATS max payload; with
-// that unknown, only an empty headroom is certain.
+// The broker calls the stream possibly full below the NATS max payload. Waiting
+// for exactly 0 would miss it: the stream refuses messages with a few bytes left.
 function headroomExhausted(v: number | undefined, maxPayload: number | undefined): boolean {
-  return v != null && v >= 0 && v < (maxPayload || 1)
+  return v != null && v >= 0 && v < (maxPayload || DEFAULT_NATS_MAX_PAYLOAD)
 }
 
 // fmtSweepCompleted renders the Unix time of the last completed session sweep,
-// which is 0 before the first.
+// which is 0 before the first, and on an instance that takes no part in the
+// sweep or has not read the shared mark yet.
 function fmtSweepCompleted(v: number | undefined): string {
   if (v == null) return '—'
-  return v === 0 ? 'None yet' : new Date(v * 1000).toLocaleString()
+  return v === 0 ? 'None seen' : new Date(v * 1000).toLocaleString()
 }
 
 // fmtState renders a broker 0/1 state gauge. Zero is a reported value here, not
@@ -580,10 +589,10 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Other" value={fmtNum(data.auth_fail_other)} />
           <DI label="Refused Without Error" value={fmtOptional(data.auth_fail_refused_without_error)} hint="An authenticator refused a client without returning an error; no built-in one does." />
           <DI label="SCRAM Sessions Active" value={fmtNum(data.scram_sessions_active)} />
-          <DI
+          <CounterDI
             label="SCRAM Sessions Refused"
-            value={fmtOptional(data.scram_sessions_refused)}
-            tone={(data.scram_sessions_refused ?? 0) > 0 && 'amber'}
+            count={data.scram_sessions_refused}
+            tone="amber"
             hint="SCRAM-SHA-256 exchanges refused with CONNACK 0x89 (Server busy) because the session table (auth.scram_max_sessions) was full. Expected to be zero, and not an authentication failure. Sustained growth means a flood of half-open exchanges or a cap below mqtt.max_connections."
           />
           <DI label="NATS Enforcement Fallback" value={fmtNum(data.nats_enforcement_fallback)} />
@@ -598,9 +607,9 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Webhook Inflight Rejected" value={fmtNum(data.auth_webhook_inflight_rejected)} />
           <DI label="Failure Tracker Entries" value={fmtNum(data.auth_failure_tracker_entries)} />
           <DI label="Credential Expiry Disconnects" value={fmtNum(data.credential_expiry_disconnects)} />
-          <DI label="mTLS Fallback: License" value={fmtNum(data.mtls_identity_fallback_license)} />
-          <DI label="mTLS Fallback: No Match" value={fmtNum(data.mtls_identity_fallback_no_match)} />
-          <DI label="mTLS Fallback: No Cert" value={fmtNum(data.mtls_identity_fallback_no_cert)} />
+          <DI label="mTLS Fallback: License" value={fmtNum(data.mtls_identity_fallback_license)} hint="Connections for which no certificate identity could be used while mqtt.tls.identity_source was configured. With auth.type none they are refused; otherwise the CONNECT username was used. mqtt.tls.identity_source requires a Scale-band license." />
+          <DI label="mTLS Fallback: No Match" value={fmtNum(data.mtls_identity_fallback_no_match)} hint="Connections for which no certificate identity could be used while mqtt.tls.identity_source was configured. With auth.type none they are refused; otherwise the CONNECT username was used. The verified certificate carried no usable or an ambiguous CN/SAN." />
+          <DI label="mTLS Fallback: No Cert" value={fmtNum(data.mtls_identity_fallback_no_cert)} hint="Connections for which no certificate identity could be used while mqtt.tls.identity_source was configured. With auth.type none they are refused; otherwise the CONNECT username was used. The client presented no client certificate, so no certificate identity was verified." />
         </Grid>
         <p className="text-xs text-gray-400 mt-2">Webhook fields are populated only when <span className="font-mono">auth.type</span> is <span className="font-mono">http</span>.</p>
       </Section>
@@ -682,10 +691,10 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             value={fmtOptional(data.completed_delivery_records)}
             hint="Records of completed QoS 1/2 deliveries currently held, broker-wide, so a JetStream redelivery of a message the client already acknowledged is discarded. Gauge, bounded by mqtt.max_completed_delivery_records."
           />
-          <DI
+          <CounterDI
             label="Completed Delivery Records Evicted"
-            value={fmtOptional(data.completed_delivery_records_evicted)}
-            tone={(data.completed_delivery_records_evicted ?? 0) > 0 && 'amber'}
+            count={data.completed_delivery_records_evicted}
+            tone="amber"
             hint="Records dropped early because the budget was full. Expected to be zero: non-zero means a redelivery of an already-completed message can reach the client as a duplicate, which a QoS 2 client cannot detect. Raise mqtt.max_completed_delivery_records or shorten nats.consumer_ack_wait."
           />
         </Grid>
@@ -716,7 +725,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Persist Failed: Queue Full" value={fmtNum(data.will_persist_failed_queue_full)} />
           <DI label="Stale Clears Issued" value={fmtNum(data.will_stale_clear_attempted)} hint="Stale-will clears the broker issued on session resume." />
           <DI label="Stale Clears Skipped" value={fmtNum(data.will_stale_clear_skipped)} hint="Resumes where a stale-will clear was judged unnecessary and skipped." />
-          {labelledCounters(data.will_restore, WILL_RESTORE_OUTCOMES)}
+          {labelledCounters('Restored', data.will_restore, WILL_RESTORE_OUTCOMES)}
         </Grid>
         <p className="text-xs text-gray-400 mt-2">A one-time burst of <em>Verify Failures</em> is expected after upgrading the broker across the signed-wills boundary; a sustained rise means stored wills are failing verification and not firing.</p>
       </Section>
@@ -794,10 +803,10 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Poison Terminated" value={fmtNum(data.poison_messages_terminated)} />
           <DI label="DLQ Write Failed" value={fmtNum(data.dead_letter_write_failed)} />
           <DI label="Outbound Queue Dropped" value={fmtNum(data.outbound_queue_dropped)} />
-          <DI
+          <CounterDI
             label="Outbound Control Reserve Used"
-            value={fmtOptional(data.outbound_control_reserve_used)}
-            tone={(data.outbound_control_reserve_used ?? 0) > 0 && 'amber'}
+            count={data.outbound_control_reserve_used}
+            tone="amber"
             hint="Replies the broker had to send (PINGRESP, acknowledgements, DISCONNECT) that were queued from the fixed 4 KiB control reserve only because a client's outbound data queue was full. Expected to stay at zero, so any use is flagged: an increase means a client is draining too slowly, though not necessarily stopped. If the reserve is spent too, the connection is closed and counted in Outbound Queue Dropped."
           />
           <DI label="Outbound Evictions" value={fmtNum(data.outbound_evictions)} />
@@ -830,7 +839,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             label="Message Stream Headroom"
             value={fmtHeadroom(data.msg_stream_headroom_bytes)}
             tone={headroomExhausted(data.msg_stream_headroom_bytes, maxPayload) && 'red'}
-            hint="Bytes left in the MQTT5_msgs stream under nats.msg_stream_max_bytes; one stream shared by all instances. Below the NATS max payload it may be refusing messages: QoS 1/2 publishes fail, and $share/ subscribers silently miss QoS 0 messages. — means no limit is set or JetStream is unavailable."
+            hint="Bytes left in the MQTT5_msgs stream under nats.msg_stream_max_bytes; one stream shared by all instances. Below the NATS max payload (assumed to be the 1 MiB default when the server's value is not known) it may be refusing messages: QoS 1/2 publishes fail, and $share/ subscribers silently miss QoS 0 messages. — means no limit is set or JetStream is unavailable."
           />
         </Grid>
       </Section>
@@ -873,7 +882,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             label="JetStream"
             value={fmtState(data.jetstream_degraded, 'Degraded', 'Healthy')}
             tone={data.jetstream_degraded === 1 && 'red'}
-            hint="Degraded means JetStream is unhealthy while the NATS socket is still up — the failure mode with no other live signal, because the disconnect counters stay flat throughout it."
+            hint="Degraded means JetStream is unhealthy while the NATS socket is still up — the failure mode with no other live signal, because the disconnect counters stay flat throughout it. Sessions, retained messages, QoS 1/2 and $share/ delivery are unavailable on this instance meanwhile."
           />
           <DI
             label="NATS Server Version"
@@ -977,29 +986,29 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             value={fmtNum(data.shared_consumer_recreated)}
             hint="$share/ group durables the broker found deleted and re-created. Each increment means a group member had silently stopped taking its share."
           />
-          <DI
+          <CounterDI
             label="Replace: Loss Unconfirmed"
-            value={fmtOptional(data.replace_owed_unconfirmed)}
-            tone={(data.replace_owed_unconfirmed ?? 0) > 0 && 'red'}
+            count={data.replace_owed_unconfirmed}
+            tone="red"
             hint="Subscription replaces from core push to the durable consumer whose wait for the old subscription to deliver what it had queued ended in a broker panic, so the client may have lost a message (MQTT 5.0 section 3.8.4). Should always be 0; each increment is also logged at ERROR. A slow drain is not counted."
           />
-          <DI
+          <CounterDI
             label="Replace: Possible Duplicates"
-            value={fmtOptional(data.replace_overlap_dedupe_overflow)}
-            tone={(data.replace_overlap_dedupe_overflow ?? 0) > 0 && 'amber'}
+            count={data.replace_overlap_dedupe_overflow}
+            tone="amber"
             hint="Messages delivered while a subscription replace's duplicate-suppression set was full, so the client may have received one twice. Nothing is lost. Non-zero means a replace overlapped traffic far above the validated per-subscription rate."
           />
           <CounterDI label="Session Persist: Before Ack" count={data.session_persist_failed_before_ack} tone="red" hint="SUBSCRIBE and UNSUBSCRIBE packets acknowledged before the change was saved. A client that moves node, or a broker that crashes, before a later save loses a subscription or gets a removed one back. Should stay at zero." />
           <CounterDI label="Session Persist: Handover Lost" count={data.session_persist_handover_lost} tone="red" hint="Sessions given to another instance without their latest state stored. Should stay at zero." />
           <CounterDI label="Handover Teardown Unfinished" count={data.session_handover_teardown_unfinished} tone="red" hint="Sessions stored for a new owner before their connection here had finished closing; what it did afterwards is lost." />
-          <CounterDI label="Discards Owed" count={data.session_discards_owed} tone="amber" hint="Gauge: Clean Start session discards on this instance still waiting for JetStream to return. Lost if the instance stops first." />
+          <CounterDI label="Discards Owed" count={data.session_discards_owed} tone="amber" hint="Gauge: Clean Start session discards on this instance still waiting for JetStream to return. Returns to zero once JetStream is back; lost if the instance stops first." />
           <CounterDI label="Discards Refused" count={data.session_discards_refused} tone="amber" hint="Clean Start CONNECTs refused because too many discards were already waiting for JetStream." />
           <CounterDI label="Discards Abandoned" count={data.session_discards_abandoned} tone="red" hint="Owed Clean Start discards given up because the store clock could not be read; those sessions can still be resumed." />
-          <DI label="Owner Unknown Retries" value={fmtOptional(data.session_owner_unknown_retries)} hint="Session writes queued again because the session lease could not be read." />
+          <DI label="Owner Unknown Retries" value={fmtOptional(data.session_owner_unknown_retries)} hint="Session writes queued again because the session lease could not be read. A retry, not a loss, but the session stays unsaved while its lease cannot be read." />
           <CounterDI label="Resume Refused: Consumer Unread" count={data.session_resume_consumer_unread} tone="amber" hint="The session's durable consumer could not be read (CONNACK 0x88). The session is kept and the client retries; a steady rate is a loop." />
           <CounterDI label="Resume Refused: Consumer Appeared" count={data.session_resume_consumer_appeared} tone="amber" hint="The durable consumer showed up after being read as gone (DISCONNECT 0x8B). The session is kept and the client retries." />
           <CounterDI label="Resume Refused: Restore Failed" count={data.session_resume_restore_failed} tone="amber" hint="A durable subscription could not be restored (DISCONNECT 0x8B). The session is kept and the client retries." />
-          {labelledCounters(data.resume_read_failures, RESUME_READ_FAILURES)}
+          {labelledCounters('Resume Read Failed', data.resume_read_failures, RESUME_READ_FAILURES)}
           <DI
             label="Shared Messages Released"
             value={fmtOptional(data.shared_msgs_released)}
@@ -1021,11 +1030,11 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
       </Section>
       <Section title="Session Sweep & Shared Groups">
         <Grid>
-          <DI label="Last Completed Sweep" value={fmtSweepCompleted(data.session_sweep_completed)} hint="When the fleet's last completed session sweep began, by the NATS server's clock; the same on every instance. With the sweep on, more than 3 hours behind is a fault." />
+          <DI label="Last Completed Sweep" value={fmtSweepCompleted(data.session_sweep_completed)} hint="When the fleet's last completed session sweep began, by the NATS server's clock. None seen means no sweep has completed yet, this instance does not take part in the sweep, or it has not read the shared mark yet. With the sweep on, more than 3 hours behind is a fault." />
           <DI label="Swept: Expired" value={fmtOptional(data.session_sweep_expired)} hint="Stored sessions this instance discarded because their Session Expiry Interval had passed with no timer left to end them." />
-          {labelledCounters(data.session_sweep_skipped, SESSION_SWEEP_SKIPS)}
+          {labelledCounters('Sweep Skipped', data.session_sweep_skipped, SESSION_SWEEP_SKIPS)}
           <DI label="Shared Groups Ended" value={fmtOptional(data.shared_groups_ended)} hint="Shared Subscriptions whose consumer this instance deleted with its last session." />
-          {labelledCounters(data.shared_groups_kept, SHARED_GROUP_KEPT)}
+          {labelledCounters('Shared Group Kept', data.shared_groups_kept, SHARED_GROUP_KEPT)}
         </Grid>
       </Section>
       <Section title="Cluster">

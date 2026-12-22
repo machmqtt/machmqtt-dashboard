@@ -131,22 +131,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Persistence section shows `machmqtt_replace_owed_unconfirmed_total`
   (core-push-to-durable subscription replaces whose wait for the old
   subscription to deliver what it had queued ended in a broker panic, a possible
-  loss under MQTT 5.0 section 3.8.4; a slow drain is not counted) and `machmqtt_replace_overlap_dedupe_overflow_total` (messages
-  delivered while a replace's duplicate-suppression set was full, so a duplicate
-  is possible but nothing is lost). A possible loss carries the critical marker
-  when above zero, a possible duplicate the warning marker. A broker that
-  predates either counter shows "—".
+  loss under MQTT 5.0 section 3.8.4; a slow drain is not counted) and
+  `machmqtt_replace_overlap_dedupe_overflow_total` (messages delivered while a
+  replace's duplicate-suppression set was full, so a duplicate is possible but
+  nothing is lost). A possible loss carries the critical marker when above zero,
+  a possible duplicate the warning marker. A broker that predates either counter
+  shows "—".
 - **Session resume, persistence, sweep and shared-group counters.** The Metrics
-  tab shows the remaining MachMQTT v1.2.1 snapshot fields. Lost messages and lost
-  session changes (resume messages lost, changes acknowledged before they were
-  saved, handovers without the latest state, unfinished teardowns, takeover
+  tab shows the remaining MachMQTT v1.2.1 snapshot fields. Lost messages and
+  lost session changes (resume messages lost, changes acknowledged before they
+  were saved, handovers without the latest state, unfinished teardowns, takeover
   release timeouts, abandoned Clean Start discards) carry the critical marker
   above zero. Unproven resume losses, owed and refused discards, refused or
   failed resumes, and sweeps or shared groups left because the store did not
   answer carry the warning marker. Routine outcomes are plain. A new Session
   Sweep & Shared Groups section holds the sweep and group rows. Message stream
-  headroom is critical below the NATS max payload and "—" when no limit is set.
-  A broker that predates a field shows "—".
+  headroom is critical below the NATS max payload (NATS's 1 MiB default when the
+  value isn't known) and "—" when no limit is set. A broker that predates a
+  field shows "—".
 - **Anomaly rows no longer rely on colour alone.** Every metric the page tints
   amber or red now also carries a warning marker and screen-reader text.
 - **Distinct bridge readiness states** — a broker whose `/readyz` answers 503

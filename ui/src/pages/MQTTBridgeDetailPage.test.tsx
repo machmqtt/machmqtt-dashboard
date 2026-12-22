@@ -90,7 +90,7 @@ const license = {
 // maps the page iterates) and opens the Metrics tab. Unlike the default `metrics`
 // fixture, an unset key stays undefined instead of reading 1, so a row that shows
 // the wrong key cannot hide behind a default.
-async function openMetricsTab(snapshot: Record<string, unknown>) {
+async function openMetricsTab(snapshot: Record<string, unknown>, natsDiag: unknown = nats) {
   const body = {
     connack_rejected_by_reason: {}, suback_rejected_by_reason: {}, disconnects_sent_by_reason: {},
     uncurated: {}, uncurated_help: {},
@@ -99,7 +99,7 @@ async function openMetricsTab(snapshot: Record<string, unknown>) {
   vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
     const url = String(input)
     if (url.includes('/metrics/mqtt')) return json({ points: [] })
-    if (url.endsWith('/diag')) return json(nats)
+    if (url.endsWith('/diag')) return json(natsDiag)
     if (url.endsWith('/metrics')) return json(body)
     if (url.endsWith('/pool')) return json(pool)
     if (url.endsWith('/license')) return json(license)
@@ -351,10 +351,10 @@ describe('MQTTBridgeDetailPage', () => {
     }
   })
 
-  // Expected-zero counters on a broker that reports them, so zero is plain and
-  // anything above it takes the row's tone with its cue; absent (an older
-  // broker) is a dash, not 0.
-  const EXPECTED_ZERO_ROWS = [
+  // Toned counters on a broker that reports them: zero is plain, anything above
+  // it takes the row's tone with its cue, and absent (an older broker) is a dash,
+  // not 0.
+  const TONED_ROWS = [
     ['scram_sessions_refused', 'SCRAM Sessions Refused', 'amber'],
     ['outbound_control_reserve_used', 'Outbound Control Reserve Used', 'amber'],
     ['replace_overlap_dedupe_overflow', 'Replace: Possible Duplicates', 'amber'],
@@ -373,13 +373,13 @@ describe('MQTTBridgeDetailPage', () => {
     ['session_resume_restore_failed', 'Resume Refused: Restore Failed', 'amber'],
   ] as const
   const TONE_CUES = { amber: /warning:/, red: /critical:/ } as const
-  const EXPECTED_ZERO_ARMS = [
+  const TONED_ARMS = [
     ['absent', undefined, '—', false],
     ['zero', 0, '0', false],
     ['non-zero', 6, '6', true],
   ] as const
 
-  it.each(EXPECTED_ZERO_ROWS.flatMap(([key, label, tone]) => EXPECTED_ZERO_ARMS.map(([arm, value, shown, flagged]) => [key, label, arm, value, shown, tone, flagged] as const)))(
+  it.each(TONED_ROWS.flatMap(([key, label, tone]) => TONED_ARMS.map(([arm, value, shown, flagged]) => [key, label, arm, value, shown, tone, flagged] as const)))(
     'renders %s (%s) as %s: tone cue beyond colour only when non-zero',
     async (key, label, _arm, value, shown, tone, flagged) => {
       await openMetricsTab({ [key]: value })
@@ -463,8 +463,26 @@ describe('MQTTBridgeDetailPage', () => {
   })
 
   it.each([
+    ['reported as 0', 0, 1000, true],
+    ['reported as 0', 0, 2_000_000, false],
+    ['absent', undefined, 1000, true],
+    ['absent', undefined, 2_000_000, false],
+  ] as const)('assumes the default max payload when it is %s (%s), headroom %s', async (_arm, maxPayload, headroom, flagged) => {
+    await openMetricsTab({ msg_stream_headroom_bytes: headroom }, { connection: { ...nats.connection, max_payload: maxPayload } })
+    const value = (await screen.findByText('Message Stream Headroom')).nextElementSibling!
+    expect(/critical:/.test(value.textContent ?? '')).toBe(flagged)
+  })
+
+  it('shows a reason this dashboard does not know as a plain row under its own name', async () => {
+    await openMetricsTab({ session_sweep_skipped: { added_later: 9 } })
+    const value = (await screen.findByText('Sweep Skipped: added_later')).nextElementSibling!
+    expect(value).toHaveTextContent('9')
+    expect(value.textContent).not.toMatch(/warning:|critical:/)
+  })
+
+  it.each([
     ['absent', undefined, '—'],
-    ['before the first', 0, 'None yet'],
+    ['none seen', 0, 'None seen'],
     ['completed', 1893456000, new Date(1893456000 * 1000).toLocaleString()],
   ])('renders the last completed session sweep, %s', async (_arm, completed, shown) => {
     await openMetricsTab({ session_sweep_completed: completed })
