@@ -359,6 +359,18 @@ describe('MQTTBridgeDetailPage', () => {
     ['outbound_control_reserve_used', 'Outbound Control Reserve Used', 'amber'],
     ['replace_overlap_dedupe_overflow', 'Replace: Possible Duplicates', 'amber'],
     ['replace_owed_unconfirmed', 'Replace: Loss Unconfirmed', 'red'],
+    ['msgs_resume_missing', 'Resume: Messages Lost', 'red'],
+    ['msgs_resume_missing_unproven', 'Resume: Loss Unproven', 'amber'],
+    ['session_persist_failed_before_ack', 'Session Persist: Before Ack', 'red'],
+    ['session_persist_handover_lost', 'Session Persist: Handover Lost', 'red'],
+    ['session_handover_teardown_unfinished', 'Handover Teardown Unfinished', 'red'],
+    ['cluster_takeover_release_timeouts', 'Takeover Release Timeouts', 'red'],
+    ['session_discards_owed', 'Discards Owed', 'amber'],
+    ['session_discards_refused', 'Discards Refused', 'amber'],
+    ['session_discards_abandoned', 'Discards Abandoned', 'red'],
+    ['session_resume_consumer_unread', 'Resume Refused: Consumer Unread', 'amber'],
+    ['session_resume_consumer_appeared', 'Resume Refused: Consumer Appeared', 'amber'],
+    ['session_resume_restore_failed', 'Resume Refused: Restore Failed', 'amber'],
   ] as const
   const TONE_CUES = { amber: /warning:/, red: /critical:/ } as const
   const EXPECTED_ZERO_ARMS = [
@@ -388,6 +400,76 @@ describe('MQTTBridgeDetailPage', () => {
     const row = (await screen.findByText('Shared Messages Released')).parentElement!
     expect(within(row).getByText(shown)).toBeInTheDocument()
     expect(within(row).queryByText(/warning:/)).toBeNull()
+    expect(row.querySelector('[class*="amber"], [class*="red"]')).toBeNull()
+  })
+
+  it.each([
+    ['auth_fail_refused_without_error', 'Refused Without Error'],
+    ['bridge_consumer_core_shared_force_disconnected', 'Core Shared Force-Disconnected'],
+    ['session_owner_unknown_retries', 'Owner Unknown Retries'],
+    ['session_sweep_expired', 'Swept: Expired'],
+    ['shared_groups_ended', 'Shared Groups Ended'],
+  ].flatMap(([key, label]) => [[key, label, 9, '9'], [key, label, undefined, '—']] as const))('renders the informational counter %s (%s) = %s without a tone', async (key, label, count, shown) => {
+    await openMetricsTab({ [key]: count })
+    const row = (await screen.findByText(label)).parentElement!
+    expect(within(row).getByText(shown)).toBeInTheDocument()
+    expect(row.querySelector('[class*="amber"], [class*="red"]')).toBeNull()
+  })
+
+  it.each([
+    ['resume_read_failures', 'no_turn', 'Resume Read Failed: No Turn', true],
+    ['resume_read_failures', 'stalled', 'Resume Read Failed: Stalled', true],
+    ['resume_read_failures', 'error', 'Resume Read Failed: Stream Error', true],
+    ['session_sweep_skipped', 'unmarked', 'Sweep Skipped: Unmarked', false],
+    ['session_sweep_skipped', 'cached', 'Sweep Skipped: Cached', false],
+    ['session_sweep_skipped', 'lease_claimed', 'Sweep Skipped: Lease Claimed', false],
+    ['session_sweep_skipped', 'will_stored', 'Sweep Skipped: Will Stored', false],
+    ['session_sweep_skipped', 'consumer_in_use', 'Sweep Skipped: Consumer In Use', false],
+    ['session_sweep_skipped', 'changed', 'Sweep Skipped: Changed', false],
+    ['session_sweep_skipped', 'read_failed', 'Sweep Skipped: Read Failed', true],
+    ['shared_groups_kept', 'members', 'Shared Group Kept: Members', false],
+    ['shared_groups_kept', 'attached', 'Shared Group Kept: Attached', false],
+    ['shared_groups_kept', 'untracked', 'Shared Group Kept: Untracked', false],
+    ['shared_groups_kept', 'failed', 'Shared Group Kept: Store Failed', true],
+  ] as const)('renders %s %s beside its label, flagged only if it is a fault', async (family, key, label, flagged) => {
+    await openMetricsTab({ [family]: { [key]: 9 } })
+    const value = (await screen.findByText(label)).nextElementSibling!
+    expect(value).toHaveTextContent('9')
+    expect(/warning:/.test(value.textContent ?? '')).toBe(flagged)
+  })
+
+  it.each([
+    ['resume_read_failures', 'Resume Read Failed: No Turn'],
+    ['session_sweep_skipped', 'Sweep Skipped: Read Failed'],
+    ['shared_groups_kept', 'Shared Group Kept: Store Failed'],
+  ])('renders %s as a dash without a cue for a broker that does not report it', async (family, label) => {
+    await openMetricsTab({ [family]: undefined })
+    const value = (await screen.findByText(label)).nextElementSibling!
+    expect(value).toHaveTextContent('—')
+    expect(value.textContent).not.toMatch(/warning:|critical:/)
+  })
+
+  it.each([
+    ['absent', undefined, '—', false],
+    ['no limit', -1, '—', false],
+    ['full', 0, '0 B', true],
+    ['below the max payload', 1023, '1.0 KB', true],
+    ['at the max payload', 1024, '1.0 KB', false],
+  ] as const)('renders message stream headroom, %s', async (_arm, headroom, shown, flagged) => {
+    await openMetricsTab({ msg_stream_headroom_bytes: headroom })
+    const value = (await screen.findByText('Message Stream Headroom')).nextElementSibling!
+    expect(value).toHaveTextContent(shown)
+    expect(/critical:/.test(value.textContent ?? '')).toBe(flagged)
+  })
+
+  it.each([
+    ['absent', undefined, '—'],
+    ['before the first', 0, 'None yet'],
+    ['completed', 1893456000, new Date(1893456000 * 1000).toLocaleString()],
+  ])('renders the last completed session sweep, %s', async (_arm, completed, shown) => {
+    await openMetricsTab({ session_sweep_completed: completed })
+    const row = (await screen.findByText('Last Completed Sweep')).parentElement!
+    expect(within(row).getByText(shown)).toBeInTheDocument()
     expect(row.querySelector('[class*="amber"], [class*="red"]')).toBeNull()
   })
 

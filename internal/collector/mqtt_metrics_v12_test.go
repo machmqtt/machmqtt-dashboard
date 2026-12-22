@@ -40,7 +40,7 @@ func parseV12Fixture(t *testing.T) *MQTTMetrics {
 // wrong family or the wrong label cannot pass. The two umbrella counters are
 // included because their values are derived, not free: the fixture's
 // connections_rejected_total is the sum of the eight reasons the broker sums
-// (mem_budget excluded), and AuthFailure is the sum of the twelve auth reasons.
+// (mem_budget excluded), and AuthFailure is the sum of the thirteen auth reasons.
 func TestParseV12FixtureScalarFields(t *testing.T) {
 	m := parseV12Fixture(t)
 
@@ -96,7 +96,7 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		// The umbrella deliberately excludes mem_budget, so it must NOT equal
 		// the sum of all nine reasons (8757 + 1071).
 		{"ConnectionsRejected", m.ConnectionsRejected, 8757},
-		{"AuthFailure", m.AuthFailure, 13013 + 30025},
+		{"AuthFailure", m.AuthFailure, 13013 + 30025 + 30043},
 		// machmqtt #160: PUBLISH-rejected and op-queue-dropped counters. Both
 		// broker families emit ONLY labeled series (no umbrella line on the
 		// wire), so PublishRejectedState and OpQueueDropped are sums the
@@ -137,6 +137,25 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"OutboundControlReserveUsed", derefInt64(t, "OutboundControlReserveUsed", m.OutboundControlReserveUsed), 30040},
 		{"ReplaceOverlapDedupeOverflow", derefInt64(t, "ReplaceOverlapDedupeOverflow", m.ReplaceOverlapDedupeOverflow), 30041},
 		{"ReplaceOwedUnconfirmed", derefInt64(t, "ReplaceOwedUnconfirmed", m.ReplaceOwedUnconfirmed), 30042},
+		{"AuthFailRefusedNoError", derefInt64(t, "AuthFailRefusedNoError", m.AuthFailRefusedNoError), 30043},
+		{"BridgeConsumerCoreSharedForceDisconnected", derefInt64(t, "BridgeConsumerCoreSharedForceDisconnected", m.BridgeConsumerCoreSharedForceDisconnected), 30044},
+		{"ClusterTakeoverReleaseTimeouts", derefInt64(t, "ClusterTakeoverReleaseTimeouts", m.ClusterTakeoverReleaseTimeouts), 30045},
+		{"MsgsResumeMissing", derefInt64(t, "MsgsResumeMissing", m.MsgsResumeMissing), 30046},
+		{"MsgsResumeMissingUnproven", derefInt64(t, "MsgsResumeMissingUnproven", m.MsgsResumeMissingUnproven), 30047},
+		{"MsgStreamHeadroomBytes", derefInt64(t, "MsgStreamHeadroomBytes", m.MsgStreamHeadroomBytes), 30048},
+		{"SessionResumeConsumerUnread", derefInt64(t, "SessionResumeConsumerUnread", m.SessionResumeConsumerUnread), 30049},
+		{"SessionResumeConsumerAppeared", derefInt64(t, "SessionResumeConsumerAppeared", m.SessionResumeConsumerAppeared), 30050},
+		{"SessionResumeRestoreFailed", derefInt64(t, "SessionResumeRestoreFailed", m.SessionResumeRestoreFailed), 30051},
+		{"SessionDiscardsAbandoned", derefInt64(t, "SessionDiscardsAbandoned", m.SessionDiscardsAbandoned), 30055},
+		{"SessionDiscardsOwed", derefInt64(t, "SessionDiscardsOwed", m.SessionDiscardsOwed), 30056},
+		{"SessionDiscardsRefused", derefInt64(t, "SessionDiscardsRefused", m.SessionDiscardsRefused), 30057},
+		{"SessionHandoverTeardownUnfinished", derefInt64(t, "SessionHandoverTeardownUnfinished", m.SessionHandoverTeardownUnfinished), 30058},
+		{"SessionOwnerUnknownRetries", derefInt64(t, "SessionOwnerUnknownRetries", m.SessionOwnerUnknownRetries), 30059},
+		{"SessionPersistFailedBeforeAck", derefInt64(t, "SessionPersistFailedBeforeAck", m.SessionPersistFailedBeforeAck), 30060},
+		{"SessionPersistHandoverLost", derefInt64(t, "SessionPersistHandoverLost", m.SessionPersistHandoverLost), 30061},
+		{"SessionSweepCompleted", derefInt64(t, "SessionSweepCompleted", m.SessionSweepCompleted), 30062},
+		{"SessionSweepExpired", derefInt64(t, "SessionSweepExpired", m.SessionSweepExpired), 30063},
+		{"SharedGroupsEnded", derefInt64(t, "SharedGroupsEnded", m.SharedGroupsEnded), 30071},
 		{"MaxConnections", m.MaxConnections, 30018},
 		{"OutboundOverCeilingSweeps", m.OutboundOverCeilingSweeps, 30019},
 		{"OutboundEvictNoCandidateSweeps", m.OutboundEvictNoCandidateSweeps, 30020},
@@ -211,6 +230,9 @@ func TestParseV12FixtureReasonMaps(t *testing.T) {
 		// Every label is present, the lapsed one distinguishable by its value.
 		{"LicenseCapabilityLapsed", m.LicenseCapabilityLapsed, map[string]int64{"clustering": 0, "per_client_jwt": 1, "audit_file": 0}},
 		{"WillRestore", m.WillRestore, map[string]int64{"fired": 30034, "rearmed": 30035, "owner_live": 30036, "owner_undetermined": 30037, "not_claimed": 30038}},
+		{"ResumeReadFailures", m.ResumeReadFailures, map[string]int64{"no_turn": 30052, "stalled": 30053, "error": 30054}},
+		{"SessionSweepSkipped", m.SessionSweepSkipped, map[string]int64{"unmarked": 30064, "cached": 30065, "lease_claimed": 30066, "will_stored": 30067, "consumer_in_use": 30068, "changed": 30069, "read_failed": 30070}},
+		{"SharedGroupsKept", m.SharedGroupsKept, map[string]int64{"members": 30072, "attached": 30073, "untracked": 30074, "failed": 30075}},
 		// -1 is the broker's "no limit" and must survive parsing as -1.
 		{"NATSStreamMaxConsumers", m.NATSStreamMaxConsumers, map[string]int64{"int_msgs": 2071, "int_pubrel": -1}},
 	}
@@ -733,6 +755,9 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 			"jti_denylist_sweep_failures": 119,
 			"license_capability_lapsed": {"clustering": 1, "per_client_jwt": 0, "audit_file": 0},
 			"will_restore": {"fired": 1, "rearmed": 2, "owner_live": 3, "owner_undetermined": 4, "not_claimed": 5},
+			"resume_read_failures": {"no_turn": 6},
+			"session_sweep_skipped": {"read_failed": 7},
+			"shared_groups_kept": {"failed": 8},
 			"publish_latency_buckets": [1, 2, 3, 0, 4, 5, 6, 7, 8, 9],
 			"publish_latency_count": 50,
 			"qos2_sync_persist_duration_count": 11,
@@ -833,6 +858,7 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 		"auth_fail_token_revoked", "per_client_nats_conn_closed", "metric_unknown_reason",
 		"jti_denylist_entries", "jti_denylist_synced", "jti_denylist_active",
 		"jti_denylist_malformed", "jti_denylist_sweep_failures", "license_capability_lapsed", "will_restore",
+		"resume_read_failures", "session_sweep_skipped", "shared_groups_kept",
 	} {
 		if value, ok := m.Uncurated[key]; ok {
 			t.Errorf("%s is curated but was still captured as uncurated (%v)", key, value)
@@ -852,6 +878,15 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 	}
 	if want := (map[string]int64{"fired": 1, "rearmed": 2, "owner_live": 3, "owner_undetermined": 4, "not_claimed": 5}); !reflect.DeepEqual(m.WillRestore, want) {
 		t.Errorf("WillRestore = %v, want %v", m.WillRestore, want)
+	}
+	for field, tc := range map[string]struct{ got, want map[string]int64 }{
+		"ResumeReadFailures":  {m.ResumeReadFailures, map[string]int64{"no_turn": 6}},
+		"SessionSweepSkipped": {m.SessionSweepSkipped, map[string]int64{"read_failed": 7}},
+		"SharedGroupsKept":    {m.SharedGroupsKept, map[string]int64{"failed": 8}},
+	} {
+		if !reflect.DeepEqual(tc.got, tc.want) {
+			t.Errorf("%s = %v, want %v", field, tc.got, tc.want)
+		}
 	}
 	if want := (map[string]int64{"int_msgs": 2147483647, "int_pubrel": -1}); !reflect.DeepEqual(m.NATSStreamMaxConsumers, want) {
 		t.Errorf("NATSStreamMaxConsumers = %v, want %v", m.NATSStreamMaxConsumers, want)
@@ -1019,9 +1054,9 @@ func TestSharedMsgsReleasedAbsentStaysNil(t *testing.T) {
 	}
 }
 
-// TestExpectedZeroCountersAbsentStayNil pins, for each optional expected-zero
-// counter in its table, that a broker without it leaves the field nil on the poll and push
-// paths (an expected-zero counter must not read as a healthy 0), that a reported
+// TestExpectedZeroCountersAbsentStayNil pins, for each optional scalar in its
+// table, that a broker without it leaves the field nil on the poll and push
+// paths (absent must not read as a reported 0), that a reported
 // 0 stays a pointer to 0, and that a reported value lands in its own field.
 func TestExpectedZeroCountersAbsentStayNil(t *testing.T) {
 	cases := []struct {
@@ -1032,6 +1067,25 @@ func TestExpectedZeroCountersAbsentStayNil(t *testing.T) {
 		{"OutboundControlReserveUsed", "machmqtt_outbound_control_reserve_used_total", "outbound_control_reserve_used", func(m *MQTTMetrics) *int64 { return m.OutboundControlReserveUsed }},
 		{"ReplaceOverlapDedupeOverflow", "machmqtt_replace_overlap_dedupe_overflow_total", "replace_overlap_dedupe_overflow", func(m *MQTTMetrics) *int64 { return m.ReplaceOverlapDedupeOverflow }},
 		{"ReplaceOwedUnconfirmed", "machmqtt_replace_owed_unconfirmed_total", "replace_owed_unconfirmed", func(m *MQTTMetrics) *int64 { return m.ReplaceOwedUnconfirmed }},
+		{"AuthFailRefusedNoError", `machmqtt_auth_failure_total{reason="refused_without_error"}`, "auth_fail_refused_without_error", func(m *MQTTMetrics) *int64 { return m.AuthFailRefusedNoError }},
+		{"BridgeConsumerCoreSharedForceDisconnected", `machmqtt_bridge_consumer_reattach_total{result="core_shared_force_disconnected"}`, "bridge_consumer_core_shared_force_disconnected", func(m *MQTTMetrics) *int64 { return m.BridgeConsumerCoreSharedForceDisconnected }},
+		{"ClusterTakeoverReleaseTimeouts", `machmqtt_cluster_takeover_release_timeouts_total`, "cluster_takeover_release_timeouts", func(m *MQTTMetrics) *int64 { return m.ClusterTakeoverReleaseTimeouts }},
+		{"MsgsResumeMissing", `machmqtt_client_messages_resume_missing_total{reason="lost"}`, "msgs_resume_missing", func(m *MQTTMetrics) *int64 { return m.MsgsResumeMissing }},
+		{"MsgsResumeMissingUnproven", `machmqtt_client_messages_resume_missing_total{reason="unproven"}`, "msgs_resume_missing_unproven", func(m *MQTTMetrics) *int64 { return m.MsgsResumeMissingUnproven }},
+		{"MsgStreamHeadroomBytes", `machmqtt_msg_stream_headroom_bytes`, "msg_stream_headroom_bytes", func(m *MQTTMetrics) *int64 { return m.MsgStreamHeadroomBytes }},
+		{"SessionResumeConsumerUnread", `machmqtt_session_resume_refused_total{reason="consumer_unread"}`, "session_resume_consumer_unread", func(m *MQTTMetrics) *int64 { return m.SessionResumeConsumerUnread }},
+		{"SessionResumeConsumerAppeared", `machmqtt_session_resume_refused_total{reason="consumer_appeared"}`, "session_resume_consumer_appeared", func(m *MQTTMetrics) *int64 { return m.SessionResumeConsumerAppeared }},
+		{"SessionResumeRestoreFailed", `machmqtt_session_resume_refused_total{reason="restore_failed"}`, "session_resume_restore_failed", func(m *MQTTMetrics) *int64 { return m.SessionResumeRestoreFailed }},
+		{"SessionDiscardsAbandoned", `machmqtt_session_discards_abandoned_total`, "session_discards_abandoned", func(m *MQTTMetrics) *int64 { return m.SessionDiscardsAbandoned }},
+		{"SessionDiscardsOwed", `machmqtt_session_discards_owed`, "session_discards_owed", func(m *MQTTMetrics) *int64 { return m.SessionDiscardsOwed }},
+		{"SessionDiscardsRefused", `machmqtt_session_discards_refused_total`, "session_discards_refused", func(m *MQTTMetrics) *int64 { return m.SessionDiscardsRefused }},
+		{"SessionHandoverTeardownUnfinished", `machmqtt_session_handover_teardown_unfinished_total`, "session_handover_teardown_unfinished", func(m *MQTTMetrics) *int64 { return m.SessionHandoverTeardownUnfinished }},
+		{"SessionOwnerUnknownRetries", `machmqtt_session_owner_unknown_retries_total`, "session_owner_unknown_retries", func(m *MQTTMetrics) *int64 { return m.SessionOwnerUnknownRetries }},
+		{"SessionPersistFailedBeforeAck", `machmqtt_session_persist_failed_total{reason="before_ack"}`, "session_persist_failed_before_ack", func(m *MQTTMetrics) *int64 { return m.SessionPersistFailedBeforeAck }},
+		{"SessionPersistHandoverLost", `machmqtt_session_persist_failed_total{reason="handover_lost"}`, "session_persist_handover_lost", func(m *MQTTMetrics) *int64 { return m.SessionPersistHandoverLost }},
+		{"SessionSweepCompleted", `machmqtt_session_sweep_last_completed_timestamp_seconds`, "session_sweep_completed", func(m *MQTTMetrics) *int64 { return m.SessionSweepCompleted }},
+		{"SessionSweepExpired", `machmqtt_session_sweep_expired_total`, "session_sweep_expired", func(m *MQTTMetrics) *int64 { return m.SessionSweepExpired }},
+		{"SharedGroupsEnded", `machmqtt_shared_groups_ended_total`, "shared_groups_ended", func(m *MQTTMetrics) *int64 { return m.SharedGroupsEnded }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -1251,17 +1305,20 @@ func TestMQTTMetricsUnmarshalCapturesUnknownKeys(t *testing.T) {
 // includes every arm whether or not the dashboard has a field for it.
 func TestParsePrometheusUnknownLabelValueCaptured(t *testing.T) {
 	identityLabelled := map[string]bool{
-		"machmqtt_instance_info":                    true, // instance_id is the identity, read as a string
-		"machmqtt_cluster_hmac_failures_total":      true, // keyed by source_instance_id into a map
-		"machmqtt_connack_rejected_by_reason_total": true, // reason-code maps keep every value
-		"machmqtt_suback_rejected_by_reason_total":  true,
-		"machmqtt_disconnects_sent_by_reason_total": true,
-		"machmqtt_pool_slot_buffered_bytes":         true, // slot= is the identity of a pool slot
-		"machmqtt_pool_slot_in_msgs_total":          true,
-		"machmqtt_pool_slot_out_msgs_total":         true,
-		"machmqtt_nats_stream_max_consumers":        true, // stream= is the stream's name, keyed into a map
-		"machmqtt_will_restore_total":               true, // outcome= keys a map that keeps every value, so an outcome added later still shows
-		"machmqtt_license_capability_lapsed":        true, // capability= keys a map that keeps every value, so a capability added later still shows
+		"machmqtt_instance_info":                      true, // instance_id is the identity, read as a string
+		"machmqtt_cluster_hmac_failures_total":        true, // keyed by source_instance_id into a map
+		"machmqtt_connack_rejected_by_reason_total":   true, // reason-code maps keep every value
+		"machmqtt_suback_rejected_by_reason_total":    true,
+		"machmqtt_disconnects_sent_by_reason_total":   true,
+		"machmqtt_pool_slot_buffered_bytes":           true, // slot= is the identity of a pool slot
+		"machmqtt_pool_slot_in_msgs_total":            true,
+		"machmqtt_pool_slot_out_msgs_total":           true,
+		"machmqtt_nats_stream_max_consumers":          true, // stream= is the stream's name, keyed into a map
+		"machmqtt_will_restore_total":                 true, // outcome= keys a map that keeps every value, so an outcome added later still shows
+		"machmqtt_session_resume_read_failures_total": true, // reason= maps keep every value
+		"machmqtt_session_sweep_skipped_total":        true,
+		"machmqtt_shared_groups_kept_total":           true,
+		"machmqtt_license_capability_lapsed":          true, // capability= keys a map that keeps every value, so a capability added later still shows
 	}
 	accumulated := map[string]func(*MQTTMetrics) int64{
 		"machmqtt_auth_failure_total":           func(m *MQTTMetrics) int64 { return m.AuthFailure },

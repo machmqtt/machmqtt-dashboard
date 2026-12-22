@@ -228,14 +228,15 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 				m.AuthFailWebhookDenied = v
 			case "webhook_unavailable":
 				m.AuthFailWebhookUnavailable = v
+			case "refused_without_error":
+				m.AuthFailRefusedNoError = optionalInt(value)
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
 		case "machmqtt_scram_sessions_active":
 			m.ScramSessionsActive = parseInt(value)
 		case "machmqtt_scram_sessions_refused_total":
-			refused := parseInt(value)
-			m.ScramSessionsRefused = &refused
+			m.ScramSessionsRefused = optionalInt(value)
 		case "machmqtt_auth_failure_tracker_entries":
 			m.AuthFailureTrackerEntries = parseInt(value)
 
@@ -262,11 +263,9 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		case "machmqtt_jti_denylist_entries":
 			m.JTIDenyEntries = parseInt(value)
 		case "machmqtt_jti_denylist_synced":
-			synced := parseInt(value)
-			m.JTIDenySynced = &synced
+			m.JTIDenySynced = optionalInt(value)
 		case "machmqtt_jti_denylist_active":
-			active := parseInt(value)
-			m.JTIDenyActive = &active
+			m.JTIDenyActive = optionalInt(value)
 		case "machmqtt_jti_denylist_malformed_total":
 			m.JTIDenyMalformed = parseInt(value)
 		case "machmqtt_jti_denylist_sweep_failures_total":
@@ -274,19 +273,9 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		case "machmqtt_metric_unknown_reason_total":
 			m.MetricUnknownReason = parseInt(value)
 		case "machmqtt_license_capability_lapsed":
-			if m.LicenseCapabilityLapsed == nil {
-				m.LicenseCapabilityLapsed = map[string]int64{}
-			}
-			if capability := extractLabel(line, "capability"); capability != "" {
-				m.LicenseCapabilityLapsed[capability] = parseInt(value)
-			}
+			setLabelled(&m.LicenseCapabilityLapsed, line, "capability", value)
 		case "machmqtt_will_restore_total":
-			if m.WillRestore == nil {
-				m.WillRestore = map[string]int64{}
-			}
-			if outcome := extractLabel(line, "outcome"); outcome != "" {
-				m.WillRestore[outcome] = parseInt(value)
-			}
+			setLabelled(&m.WillRestore, line, "outcome", value)
 
 		// --- License feature-gate rejections ---
 		case "machmqtt_license_feature_rejected_total":
@@ -387,14 +376,11 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		case "machmqtt_client_messages_redelivery_foreign_packet_id_total":
 			m.MsgsRedeliveryForeignPacketID = parseInt(value)
 		case "machmqtt_completed_delivery_records":
-			records := parseInt(value)
-			m.CompletedDeliveryRecords = &records
+			m.CompletedDeliveryRecords = optionalInt(value)
 		case "machmqtt_completed_delivery_records_evicted_total":
-			evicted := parseInt(value)
-			m.CompletedDeliveryRecordsEvicted = &evicted
+			m.CompletedDeliveryRecordsEvicted = optionalInt(value)
 		case "machmqtt_shared_subscription_messages_released_total":
-			released := parseInt(value)
-			m.SharedMsgsReleased = &released
+			m.SharedMsgsReleased = optionalInt(value)
 		case "machmqtt_retained_delivery_truncated_total":
 			m.RetainedDeliveryTruncated = parseInt(value)
 		case "machmqtt_max_connections":
@@ -460,8 +446,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			// LIVE 0/1 gauge (state), unlike the _transitions counter below.
 			m.JetStreamAvailable = parseInt(value)
 		case "machmqtt_nats_server_version_supported":
-			supported := parseInt(value)
-			m.NATSServerVersionSupported = &supported
+			m.NATSServerVersionSupported = optionalInt(value)
 		case "machmqtt_nats_stream_max_consumers":
 			if stream := extractLabel(line, "stream"); stream != "" {
 				if m.NATSStreamMaxConsumers == nil {
@@ -486,11 +471,9 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		case "machmqtt_consumer_deleted_under_consume_total":
 			m.ConsumerDeletedUnderConsume = parseInt(value)
 		case "machmqtt_replace_overlap_dedupe_overflow_total":
-			overflow := parseInt(value)
-			m.ReplaceOverlapDedupeOverflow = &overflow
+			m.ReplaceOverlapDedupeOverflow = optionalInt(value)
 		case "machmqtt_replace_owed_unconfirmed_total":
-			unconfirmed := parseInt(value)
-			m.ReplaceOwedUnconfirmed = &unconfirmed
+			m.ReplaceOwedUnconfirmed = optionalInt(value)
 		case "machmqtt_hook_vetoes_total":
 			m.HookVetoes = parseInt(value)
 		case "machmqtt_sys_tree_published_total":
@@ -601,8 +584,7 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		case "machmqtt_outbound_queue_dropped_total":
 			m.OutboundQueueDropped = parseInt(value)
 		case "machmqtt_outbound_control_reserve_used_total":
-			used := parseInt(value)
-			m.OutboundControlReserveUsed = &used
+			m.OutboundControlReserveUsed = optionalInt(value)
 		case "machmqtt_outbound_evictions_total":
 			m.OutboundEvictions = parseInt(value)
 		case "machmqtt_outbound_stall_evictions_total":
@@ -721,6 +703,8 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 				m.BridgeConsumerForceDisconnected = parseInt(value)
 			case "push_force_disconnected":
 				m.BridgeConsumerPushForceDisconnected = parseInt(value)
+			case "core_shared_force_disconnected":
+				m.BridgeConsumerCoreSharedForceDisconnected = optionalInt(value)
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
@@ -757,6 +741,9 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			m.ClusterEnabled = true
 		case "machmqtt_cluster_takeover_order_skew_total":
 			m.ClusterTakeoverOrderSkew = parseInt(value)
+			m.ClusterEnabled = true
+		case "machmqtt_cluster_takeover_release_timeouts_total":
+			m.ClusterTakeoverReleaseTimeouts = optionalInt(value)
 			m.ClusterEnabled = true
 		case "machmqtt_cluster_heartbeat_publish_failures_total":
 			m.ClusterHeartbeatPublishFailures = parseInt(value)
@@ -799,6 +786,58 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		case "machmqtt_session_fencing_rejected_total":
 			m.SessionFencingRejected = parseInt(value)
 			m.SessionsUp = true
+
+		case "machmqtt_session_discards_owed":
+			m.SessionDiscardsOwed = optionalInt(value)
+			m.SessionsUp = true
+		case "machmqtt_session_discards_refused_total":
+			m.SessionDiscardsRefused = optionalInt(value)
+			m.SessionsUp = true
+		case "machmqtt_session_discards_abandoned_total":
+			m.SessionDiscardsAbandoned = optionalInt(value)
+			m.SessionsUp = true
+		case "machmqtt_session_owner_unknown_retries_total":
+			m.SessionOwnerUnknownRetries = optionalInt(value)
+			m.SessionsUp = true
+		case "machmqtt_session_handover_teardown_unfinished_total":
+			m.SessionHandoverTeardownUnfinished = optionalInt(value)
+			m.SessionsUp = true
+
+		// --- Session resume, sweep and shared-group upkeep ---
+		case "machmqtt_client_messages_resume_missing_total":
+			switch extractLabel(line, "reason") {
+			case "lost":
+				m.MsgsResumeMissing = optionalInt(value)
+			case "unproven":
+				m.MsgsResumeMissingUnproven = optionalInt(value)
+			default:
+				m.captureUncurated(name, line, value, help)
+			}
+		case "machmqtt_session_resume_refused_total":
+			switch extractLabel(line, "reason") {
+			case "consumer_unread":
+				m.SessionResumeConsumerUnread = optionalInt(value)
+			case "consumer_appeared":
+				m.SessionResumeConsumerAppeared = optionalInt(value)
+			case "restore_failed":
+				m.SessionResumeRestoreFailed = optionalInt(value)
+			default:
+				m.captureUncurated(name, line, value, help)
+			}
+		case "machmqtt_session_resume_read_failures_total":
+			setLabelled(&m.ResumeReadFailures, line, "reason", value)
+		case "machmqtt_session_sweep_expired_total":
+			m.SessionSweepExpired = optionalInt(value)
+		case "machmqtt_session_sweep_skipped_total":
+			setLabelled(&m.SessionSweepSkipped, line, "reason", value)
+		case "machmqtt_session_sweep_last_completed_timestamp_seconds":
+			m.SessionSweepCompleted = optionalInt(value)
+		case "machmqtt_shared_groups_ended_total":
+			m.SharedGroupsEnded = optionalInt(value)
+		case "machmqtt_shared_groups_kept_total":
+			setLabelled(&m.SharedGroupsKept, line, "reason", value)
+		case "machmqtt_msg_stream_headroom_bytes":
+			m.MsgStreamHeadroomBytes = optionalInt(value)
 
 		// --- Queue backpressure ---
 		case "machmqtt_worker_pool_queue_depth":
@@ -908,6 +947,10 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 				m.SessionPersistFailedQueueFull = parseInt(value)
 			case "panic":
 				m.SessionPersistPanics = parseInt(value)
+			case "before_ack":
+				m.SessionPersistFailedBeforeAck = optionalInt(value)
+			case "handover_lost":
+				m.SessionPersistHandoverLost = optionalInt(value)
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
@@ -1251,6 +1294,24 @@ func parseInt(s string) int64 {
 		return math.MinInt64
 	}
 	return int64(f)
+}
+
+// optionalInt is parseInt for a field that must stay nil when the broker does
+// not report it.
+func optionalInt(s string) *int64 {
+	v := parseInt(s)
+	return &v
+}
+
+// setLabelled files a sample under its label's value, creating the map on the
+// family's first line. A value this build does not know is kept, not dropped.
+func setLabelled(dst *map[string]int64, line, label, value string) {
+	if *dst == nil {
+		*dst = map[string]int64{}
+	}
+	if key := extractLabel(line, label); key != "" {
+		(*dst)[key] = parseInt(value)
+	}
 }
 
 func parseFloat(s string) float64 {

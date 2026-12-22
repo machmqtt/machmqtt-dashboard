@@ -116,6 +116,9 @@ type MQTTMetrics struct {
 	// mqtt.max_connections. A pointer: a broker without the counter must stay nil
 	// rather than read as a healthy 0.
 	ScramSessionsRefused *int64 `json:"scram_sessions_refused,omitempty"`
+	// AuthFailRefusedNoError counts clients an authenticator refused without
+	// returning an error; no built-in one does. Already part of AuthFailure.
+	AuthFailRefusedNoError *int64 `json:"auth_fail_refused_without_error,omitempty"`
 	// AuthFailureTrackerEntries is the live entry count of the bounded
 	// credential-lockout tracker; a value pinned at the configured cap means
 	// eviction pressure, not merely activity.
@@ -165,10 +168,10 @@ type MQTTMetrics struct {
 	// clears it. Always carries every capability on a broker that emits it.
 	LicenseCapabilityLapsed map[string]int64 `json:"license_capability_lapsed,omitempty"`
 	// WillRestore maps fired, rearmed, owner_live, owner_undetermined and
-	// not_claimed to the stored wills this broker instance found at start-up and
-	// handled that way. owner_undetermined means a due will is left unpublished
+	// not_claimed to the stored wills this broker instance's restore passes (at
+	// start-up, and when an instance is found dead) handled that way. owner_undetermined means a due will is left unpublished
 	// because its owner could not be asked; not_claimed means another instance
-	// published it or the client reconnected, at start-up or when a re-armed
+	// published it or the client reconnected, in a pass or when a re-armed
 	// timer fired, and is expected when several instances start together. The
 	// outcomes are not a partition: a rearmed will can later also count as
 	// not_claimed. Always carries every outcome on a broker that emits it; nil on
@@ -202,6 +205,11 @@ type MQTTMetrics struct {
 	// and an anomaly: expected to be zero, so any non-zero value is a defect in
 	// the broker's packet ID allocation.
 	MsgsRedeliveryForeignPacketID int64 `json:"msgs_redelivery_foreign_packet_id"`
+	// MsgsResumeMissing counts in-flight QoS 1/2 messages a resumed session could
+	// not be sent again, so they are lost. MsgsResumeMissingUnproven counts those
+	// that, after a crash, may already have been acknowledged.
+	MsgsResumeMissing         *int64 `json:"msgs_resume_missing,omitempty"`
+	MsgsResumeMissingUnproven *int64 `json:"msgs_resume_missing_unproven,omitempty"`
 	// CompletedDeliveryRecords is a gauge: the records of completed QoS 1/2
 	// deliveries held broker-wide, bounded by mqtt.max_completed_delivery_records.
 	// CompletedDeliveryRecordsEvicted counts records dropped early because that
@@ -289,9 +297,9 @@ type MQTTMetrics struct {
 	ConsumerDeletedUnderConsume int64 `json:"consumer_deleted_under_consume"`
 	// ReplaceOverlapDedupeOverflow counts messages delivered while a replacing
 	// SUBSCRIBE's duplicate-suppression set was full, so a duplicate is possible
-	// but nothing is lost. ReplaceOwedUnconfirmed counts replaces that could not
-	// confirm the outgoing path delivered everything it held, a possible loss
-	// under [MQTT-3.8.4-4]; it should be zero. Pointers: a broker without the
+	// but nothing is lost. ReplaceOwedUnconfirmed counts core-push-to-durable
+	// replaces whose wait for the old subscription to drain ended in a broker
+	// panic, a possible loss under [MQTT-3.8.4-4]; a slow drain is not counted. Pointers: a broker without the
 	// counters must stay nil rather than read as a healthy 0.
 	ReplaceOverlapDedupeOverflow *int64 `json:"replace_overlap_dedupe_overflow,omitempty"`
 	ReplaceOwedUnconfirmed       *int64 `json:"replace_owed_unconfirmed,omitempty"`
@@ -440,6 +448,10 @@ type MQTTMetrics struct {
 	BridgeConsumerReattached            int64 `json:"bridge_consumer_reattached"`
 	BridgeConsumerForceDisconnected     int64 `json:"bridge_consumer_force_disconnected"`
 	BridgeConsumerPushForceDisconnected int64 `json:"bridge_consumer_push_force_disconnected"`
+	// Planned disconnects that move shared subscriptions from the core queue
+	// group to the group's consumer. A pointer, as are the other fields a newer
+	// broker added: absent must not read as 0.
+	BridgeConsumerCoreSharedForceDisconnected *int64 `json:"bridge_consumer_core_shared_force_disconnected,omitempty"`
 
 	// --- Throttling & ACL ---
 	AggregatePublishLimit     int64 `json:"aggregate_publish_limit_msgs_per_sec"`
@@ -452,6 +464,10 @@ type MQTTMetrics struct {
 	ClusterInspectTimeouts   int64 `json:"cluster_inspect_timeouts"`
 	ClusterTakeoverDropped   int64 `json:"cluster_takeover_dropped"`
 	ClusterTakeoverOrderSkew int64 `json:"cluster_takeover_order_skew"`
+	// ClusterTakeoverReleaseTimeouts counts takeovers that went ahead without the
+	// old owner confirming it had saved the session, so the resumed state may
+	// lack its latest changes. Expected zero.
+	ClusterTakeoverReleaseTimeouts *int64 `json:"cluster_takeover_release_timeouts,omitempty"`
 	// ClusterHeartbeatPublishFailures counts cluster heartbeat publishes that
 	// errored; while it rises, peers evict this instance from their peer tables
 	// and cluster-wide operations skip it.
@@ -552,6 +568,43 @@ type MQTTMetrics struct {
 	// recovered per-session; it arrives under the same
 	// machmqtt_session_persist_failed_total family with reason="panic".
 	SessionPersistPanics int64 `json:"session_persist_panics"`
+	// SessionPersistFailedBeforeAck counts SUBSCRIBE/UNSUBSCRIBE acknowledged
+	// before the change was saved, and SessionPersistHandoverLost sessions given
+	// to another instance without their latest state stored. Both can lose a
+	// session change and are expected zero.
+	SessionPersistFailedBeforeAck *int64 `json:"session_persist_failed_before_ack,omitempty"`
+	SessionPersistHandoverLost    *int64 `json:"session_persist_handover_lost,omitempty"`
+	// SessionHandoverTeardownUnfinished counts sessions stored for a new owner
+	// before their old connection finished closing; what it did after is lost.
+	SessionHandoverTeardownUnfinished *int64 `json:"session_handover_teardown_unfinished,omitempty"`
+	// SessionDiscardsOwed is a gauge of this instance's Clean Start discards
+	// still waiting for JetStream; they are lost if it stops first. Refused
+	// counts CONNECTs turned away because that backlog was full, Abandoned the
+	// discards given up, leaving those sessions resumable.
+	SessionDiscardsOwed      *int64 `json:"session_discards_owed,omitempty"`
+	SessionDiscardsRefused   *int64 `json:"session_discards_refused,omitempty"`
+	SessionDiscardsAbandoned *int64 `json:"session_discards_abandoned,omitempty"`
+	// SessionOwnerUnknownRetries counts session writes queued again because the
+	// lease could not be read; a retry, not a loss.
+	SessionOwnerUnknownRetries *int64 `json:"session_owner_unknown_retries,omitempty"`
+	// The SessionResume* counters are resumes turned away over the durable
+	// consumer; ResumeReadFailures, by reason, those turned away because an
+	// unacknowledged message could not be read back. The session is kept in both.
+	SessionResumeConsumerUnread   *int64           `json:"session_resume_consumer_unread,omitempty"`
+	SessionResumeConsumerAppeared *int64           `json:"session_resume_consumer_appeared,omitempty"`
+	SessionResumeRestoreFailed    *int64           `json:"session_resume_restore_failed,omitempty"`
+	ResumeReadFailures            map[string]int64 `json:"resume_read_failures,omitempty"`
+	// SessionSweepExpired counts stored sessions this instance's sweeps
+	// discarded, SessionSweepSkipped (by reason) those they left in place.
+	// SessionSweepCompleted is not a count: it is the Unix time the fleet's last
+	// completed sweep began, the same on every instance, 0 before the first.
+	SessionSweepExpired   *int64           `json:"session_sweep_expired,omitempty"`
+	SessionSweepSkipped   map[string]int64 `json:"session_sweep_skipped,omitempty"`
+	SessionSweepCompleted *int64           `json:"session_sweep_completed,omitempty"`
+	// SharedGroupsEnded counts group consumers deleted with their last session,
+	// SharedGroupsKept (by reason) checks that left the consumer.
+	SharedGroupsEnded *int64           `json:"shared_groups_ended,omitempty"`
+	SharedGroupsKept  map[string]int64 `json:"shared_groups_kept,omitempty"`
 	// SessionQoS2PurgeFailures* count session-discard QoS 2 stream purges that
 	// exhausted their retry budget, split by path. SyncConnect is the synchronous
 	// clean-start path and the one with client impact: every increment is a
@@ -566,8 +619,9 @@ type MQTTMetrics struct {
 	// authentication credential elapsed mid-session — distinct from a keepalive
 	// timeout, and a spike means a broken token-refresh flow.
 	CredentialExpiryDisconnects int64 `json:"credential_expiry_disconnects"`
-	// MTLSIdentityFallback* count connections that fell back to the
-	// CONNECT-supplied username while mqtt.tls.identity_source was configured.
+	// MTLSIdentityFallback* count connections for which no certificate identity
+	// could be used while mqtt.tls.identity_source was configured: refused under
+	// auth.type none, otherwise the CONNECT-supplied username was used.
 	// NoCert is the security-relevant case: no certificate identity was verified
 	// at all.
 	MTLSIdentityFallbackLicense int64 `json:"mtls_identity_fallback_license"`
@@ -606,7 +660,11 @@ type MQTTMetrics struct {
 	SessionWriteBehindDepth int64 `json:"session_write_behind_depth"`
 	// ConsumerPendingMessages is -1 when JetStream is unavailable (metric absent).
 	ConsumerPendingMessages int64 `json:"consumer_pending_messages"`
-	StalledConsumers        int64 `json:"stalled_consumers"`
+	// MsgStreamHeadroomBytes is the room left in the one stream every instance
+	// shares, so it is never summed. Nil (scrape) or -1 (push) means no limit or
+	// unknown; 0 means full.
+	MsgStreamHeadroomBytes *int64 `json:"msg_stream_headroom_bytes,omitempty"`
+	StalledConsumers       int64  `json:"stalled_consumers"`
 
 	// --- Histograms: count + sum ---
 	// Average latency = SumSeconds / Count (computed in UI).
@@ -716,7 +774,8 @@ type MQTTMetrics struct {
 	JetStreamDegraded int64 `json:"jetstream_degraded"`
 	// JetStreamAvailable is a LIVE 0/1 gauge sampled from the bridge's current
 	// handle on every scrape: 1 = JetStream usable right now, 0 = degraded
-	// (QoS 2 publishes and durable session writes failing; QoS 0 unaffected).
+	// (QoS 2 publishes and durable session writes failing, and $share/
+	// subscribers served by a group consumer receiving nothing, QoS 0 included).
 	// State, not history — the historical counterpart is JetStreamTransitions.
 	// Render as a level/state chip, never a rate.
 	JetStreamAvailable int64 `json:"jetstream_available"`

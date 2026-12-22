@@ -64,7 +64,7 @@ machmqtt_ws_connections_total 1029
 # HELP machmqtt_auth_success_total Successful MQTT client authentications.
 # TYPE machmqtt_auth_success_total counter
 machmqtt_auth_success_total 1141
-# HELP machmqtt_auth_failure_total Failed MQTT client authentication attempts by reason. OAuth2-specific reasons (token_expired, bad_signature, claim_mismatch, token_revoked, jwks_unavailable) are always 0 for non-OAuth2 deployments; webhook reasons (webhook_denied = the webhook rejected the credentials, webhook_unavailable = no trustworthy webhook decision, CONNACK 0x88) are always 0 unless auth.type is http.
+# HELP machmqtt_auth_failure_total Failed MQTT client authentication attempts by reason. OAuth2-specific reasons (token_expired, bad_signature, claim_mismatch, token_revoked, jwks_unavailable) are always 0 for non-OAuth2 deployments; webhook reasons (webhook_denied = the webhook rejected the credentials, webhook_unavailable = no trustworthy webhook decision, CONNACK 0x88) are always 0 unless auth.type is http. refused_without_error = an authenticator refused a client without returning an error; no built-in one does.
 # TYPE machmqtt_auth_failure_total counter
 machmqtt_auth_failure_total{reason="bad_credentials"} 1148
 machmqtt_auth_failure_total{reason="enhanced"} 1155
@@ -78,6 +78,7 @@ machmqtt_auth_failure_total{reason="jwks_unavailable"} 1204
 machmqtt_auth_failure_total{reason="license"} 1176
 machmqtt_auth_failure_total{reason="webhook_denied"} 1211
 machmqtt_auth_failure_total{reason="webhook_unavailable"} 1218
+machmqtt_auth_failure_total{reason="refused_without_error"} 30043
 # HELP machmqtt_oauth2_jwks_fetch_failures_total OAuth2 JWKS endpoint fetch failures since startup (includes forced-refresh failures). Non-zero indicates IdP connectivity or DNS issues.
 # TYPE machmqtt_oauth2_jwks_fetch_failures_total counter
 machmqtt_oauth2_jwks_fetch_failures_total 2051
@@ -120,7 +121,7 @@ machmqtt_suback_rejected_by_reason_total{reason="0xA2"} 43
 # HELP machmqtt_credential_expiry_disconnects_total Clients disconnected because their authentication credential (e.g. an OAuth2 JWT exp) elapsed mid-session. Distinct from keepalive timeouts; a spike indicates a broken token-refresh flow or IdP misconfiguration.
 # TYPE machmqtt_credential_expiry_disconnects_total counter
 machmqtt_credential_expiry_disconnects_total 2009
-# HELP machmqtt_mtls_identity_fallback_total Connections that fell back to the CONNECT-supplied username while mqtt.tls.identity_source was configured. reason="license": mqtt.tls.identity_source requires a Scale-band license. reason="no_match": the verified certificate carried no usable or an ambiguous CN/SAN. reason="no_cert": the client presented no client certificate at all (plain/WS listener, or TLS without a client cert) — the security-relevant case, as no certificate identity was verified.
+# HELP machmqtt_mtls_identity_fallback_total Connections for which no certificate identity could be used while mqtt.tls.identity_source was configured; refused under auth.type none, otherwise the CONNECT username was used. reason="license": mqtt.tls.identity_source requires a Scale-band license. reason="no_match": the verified certificate carried no usable or an ambiguous CN/SAN. reason="no_cert": the client presented no client certificate at all (plain/WS listener, or TLS without a client cert) — the security-relevant case, as no certificate identity was verified.
 # TYPE machmqtt_mtls_identity_fallback_total counter
 machmqtt_mtls_identity_fallback_total{reason="license"} 2016
 machmqtt_mtls_identity_fallback_total{reason="no_match"} 2023
@@ -187,6 +188,10 @@ machmqtt_client_messages_dropped_before_connack_total 30023
 # HELP machmqtt_client_messages_redelivery_foreign_packet_id_total Redeliveries of a JetStream message whose original MQTT packet ID is currently owned by a different in-flight message, deferred to the next AckWait instead of being sent under a new packet ID (MQTT 5.0 requires the original packet ID on resend). Expected to be zero; a non-zero rate means the packet ID allocator and the resume reservations let two messages claim one ID.
 # TYPE machmqtt_client_messages_redelivery_foreign_packet_id_total counter
 machmqtt_client_messages_redelivery_foreign_packet_id_total 30024
+# HELP machmqtt_client_messages_resume_missing_total QoS 1/2 messages a resumed session had in flight that could not be resent (gone from the message stream, or no copy kept). lost: unacknowledged, so never delivered again; expected to be zero. unproven: after a crash, possibly already acknowledged.
+# TYPE machmqtt_client_messages_resume_missing_total counter
+machmqtt_client_messages_resume_missing_total{reason="lost"} 30046
+machmqtt_client_messages_resume_missing_total{reason="unproven"} 30047
 # HELP machmqtt_completed_delivery_records Records of completed QoS 1/2 deliveries currently held, broker-wide. Each is kept for two nats.consumer_ack_wait cycles so that a JetStream redelivery of a message the client has already acknowledged is discarded instead of sent again. Bounded by mqtt.max_completed_delivery_records; sampled every mqtt.keepalive_sweep_interval.
 # TYPE machmqtt_completed_delivery_records gauge
 machmqtt_completed_delivery_records 30031
@@ -235,6 +240,7 @@ machmqtt_bridge_primary_rebuilds_total 1764
 machmqtt_bridge_consumer_reattach_total{result="reattached"} 1778
 machmqtt_bridge_consumer_reattach_total{result="force_disconnected"} 1785
 machmqtt_bridge_consumer_reattach_total{result="push_force_disconnected"} 1792
+machmqtt_bridge_consumer_reattach_total{result="core_shared_force_disconnected"} 30044
 # HELP machmqtt_bridge_rebuilds_degraded_total Rebuilds where JetStream was unavailable; consumer re-attach skipped (clients remain connected in QoS-0-only mode until a non-degraded rebuild occurs).
 # TYPE machmqtt_bridge_rebuilds_degraded_total counter
 machmqtt_bridge_rebuilds_degraded_total 1771
@@ -253,7 +259,7 @@ machmqtt_consumer_deleted_under_consume_total 1498
 # HELP machmqtt_replace_overlap_dedupe_overflow_total Messages delivered at risk of a duplicate because the set that suppresses duplicates during a subscription replace was full. When a SUBSCRIBE replaces a subscription and changes how it is delivered (core push or durable JetStream consumer), a message can reach both paths for a moment, and the broker delivers it once. When the set is full the message is delivered anyway, so nothing is lost but a duplicate is possible. Non-zero means a replace overlapped traffic far above the validated per-subscription rate. Messages published by native NATS clients carry no identity, so a replace can deliver one of them twice.
 # TYPE machmqtt_replace_overlap_dedupe_overflow_total counter
 machmqtt_replace_overlap_dedupe_overflow_total 30041
-# HELP machmqtt_replace_owed_unconfirmed_total Subscription replaces that changed a filter between core push and the durable consumer and could not confirm, within the replace's bounded wait, that the outgoing path had delivered everything it held. Each increment is also logged at ERROR, and means the client may have lost a message the replace owed it (MQTT 5.0 section 3.8.4: messages must not be lost by replacing a subscription). The usual cause is a client that stopped acknowledging QoS 1 messages, which fills the consumer's ack window and stalls it. Should be zero in a healthy deployment.
+# HELP machmqtt_replace_owed_unconfirmed_total Subscription replaces that moved a filter from core push to the durable consumer whose wait for the old push subscription to deliver what it had queued ended in an internal panic. Each increment is also logged at ERROR, and means the client may have lost a message (MQTT 5.0 section 3.8.4: messages must not be lost by replacing a subscription). A slow drain is not counted: the broker waits for it and logs one warning after 2 s. Should always be zero.
 # TYPE machmqtt_replace_owed_unconfirmed_total counter
 machmqtt_replace_owed_unconfirmed_total 30042
 # HELP machmqtt_hook_vetoes_total Operations denied by a registered lifecycle hook AS POLICY (authenticate, subscribe, or publish handler returned a reason code >= 0x80). Excludes denials caused by a handler PANIC, which count in machmqtt_hook_panics_total only — a crash is a handler failing, not a handler vetoing, and keeping them apart is what lets this stay readable as a policy signal while handlers are crashing. Total denials = vetoes + panics. Distinguishes hook-policy rejections from ACL/rate-limit rejections.
@@ -389,6 +395,9 @@ machmqtt_session_write_behind_depth 2065
 # HELP machmqtt_consumer_pending_messages Total number of messages currently in the MQTT5_msgs JetStream stream (aggregate QoS 1/2 delivery backlog). Updated every 15 s; absent when JetStream is unavailable.
 # TYPE machmqtt_consumer_pending_messages gauge
 machmqtt_consumer_pending_messages 4242
+# HELP machmqtt_msg_stream_headroom_bytes Bytes left in the MQTT5_msgs stream under nats.msg_stream_max_bytes. Below the NATS max payload the stream may be refusing messages: QoS 1/2 publishes fail, and $share/ subscribers silently miss QoS 0 messages. Updated every 15 s; absent with no limit set or when JetStream is unavailable.
+# TYPE machmqtt_msg_stream_headroom_bytes gauge
+machmqtt_msg_stream_headroom_bytes 30048
 # HELP machmqtt_stalled_consumers Connected subscribers whose outbound QoS 1/2 delivery window has stayed pinned at its cap while the aggregate JetStream backlog (machmqtt_consumer_pending_messages) is rising — i.e. the broker is delivering faster than they acknowledge (application-level over-subscription / silent slow consumers). A pinned window with a steady/draining backlog is healthy saturation and is not counted. Detects significant over-subscription robustly; because the backlog signal is stream-global, a sustained load ramp may transiently flag a healthy consumer (false positive) and a marginally slow consumer in a high-churn fleet may be masked by aggregate jitter (false negative). Updated every 15 s.
 # TYPE machmqtt_stalled_consumers gauge
 machmqtt_stalled_consumers 2072
@@ -700,7 +709,7 @@ machmqtt_retained_verify_failures_total 1687
 # HELP machmqtt_will_verify_failures_total Pending delayed-will entries skipped because their signed envelope did not verify (unsigned pre-v1.2 record, client-id/KV-key mismatch, or HMAC mismatch). Those wills are NOT fired. A burst right after upgrading to v1.2 is expected and self-clearing; sustained non-zero means a cluster HMAC-key mismatch or tampering with the will bucket.
 # TYPE machmqtt_will_verify_failures_total counter
 machmqtt_will_verify_failures_total 1694
-# HELP machmqtt_will_restore_total Stored wills found by this instance's start-up restore pass, by outcome. fired: overdue, no running owner, claimed here for publishing (a will dropped after that is counted in machmqtt_will_dropped_total). rearmed: not yet due, no running owner, delay timer armed here. owner_live: left to the running instance that owns the session. owner_undetermined: left stored because the owner could not be asked (lease unreadable, liveness request unanswered, or cluster coordination failed to start), or because the wills bucket stopped answering before the pass reached it; a due will stays unpublished until its owner or the next instance start acts on it. not_claimed: about to be published here, at start-up or when a re-armed timer fired, but the stored entry was gone, replaced or could not be removed (another instance published it, or the client connected again).
+# HELP machmqtt_will_restore_total Stored wills found by this instance's restore passes (at start-up, and when an instance is found dead), by outcome. fired: overdue, no running owner, claimed here for publishing (a will dropped after that is counted in machmqtt_will_dropped_total). rearmed: not yet due, no running owner, delay timer armed here. owner_live: left to the running instance that owns the session. owner_undetermined: left stored because the owner could not be asked (lease unreadable, liveness request unanswered, or cluster coordination failed to start), or because the wills bucket stopped answering before the pass reached it; a due will stays unpublished until its owner or a later pass acts on it. not_claimed: about to be published here, in a pass or when a re-armed timer fired, but the stored entry was gone, replaced or could not be removed (another instance published it, or the client connected again).
 # TYPE machmqtt_will_restore_total counter
 machmqtt_will_restore_total{outcome="fired"} 30034
 machmqtt_will_restore_total{outcome="rearmed"} 30035
@@ -790,16 +799,67 @@ machmqtt_reactor_stale_events_total 20190
 machmqtt_session_persist_failed_total{reason="write_failed"} 1988
 machmqtt_session_persist_failed_total{reason="queue_full"} 1995
 machmqtt_session_persist_failed_total{reason="panic"} 2002
+machmqtt_session_persist_failed_total{reason="before_ack"} 30060
+machmqtt_session_persist_failed_total{reason="handover_lost"} 30061
 # HELP machmqtt_session_fencing_rejected_total Dirty-session KV writes dropped because the session was fenced (deposed by a higher-epoch owner on another instance); each increment is a clobber the fence prevented, not a failure.
 # TYPE machmqtt_session_fencing_rejected_total counter
 machmqtt_session_fencing_rejected_total 1911
+# HELP machmqtt_session_resume_refused_total Session resumes turned away. consumer_unread: the session's durable consumer could not be read, CONNACK 0x88. consumer_appeared: it showed up after being read as gone, DISCONNECT 0x8B. restore_failed: a durable subscription could not be restored, DISCONNECT 0x8B. The client retries; a steady rate for one reason is a loop.
+# TYPE machmqtt_session_resume_refused_total counter
+machmqtt_session_resume_refused_total{reason="consumer_unread"} 30049
+machmqtt_session_resume_refused_total{reason="consumer_appeared"} 30050
+machmqtt_session_resume_refused_total{reason="restore_failed"} 30051
+# HELP machmqtt_session_resume_read_failures_total Resumes disconnected, keeping the session, because an unacknowledged message could not be read back. no_turn: no read turn came within 10 s without progress. stalled: a read did not finish in time. error: the stream refused a read.
+# TYPE machmqtt_session_resume_read_failures_total counter
+machmqtt_session_resume_read_failures_total{reason="no_turn"} 30052
+machmqtt_session_resume_read_failures_total{reason="stalled"} 30053
+machmqtt_session_resume_read_failures_total{reason="error"} 30054
+# HELP machmqtt_session_discards_abandoned_total Owed Clean Start discards given up because the store clock could not be read; those sessions can still be resumed.
+# TYPE machmqtt_session_discards_abandoned_total counter
+machmqtt_session_discards_abandoned_total 30055
+# HELP machmqtt_session_discards_owed Clean Start session discards waiting for JetStream to return; lost if this instance stops first.
+# TYPE machmqtt_session_discards_owed gauge
+machmqtt_session_discards_owed 30056
+# HELP machmqtt_session_discards_refused_total Clean Start CONNECTs refused because too many discards were already waiting for JetStream.
+# TYPE machmqtt_session_discards_refused_total counter
+machmqtt_session_discards_refused_total 30057
+# HELP machmqtt_session_handover_teardown_unfinished_total Sessions stored for a new owner before their connection here had finished closing; what it did afterwards is lost.
+# TYPE machmqtt_session_handover_teardown_unfinished_total counter
+machmqtt_session_handover_teardown_unfinished_total 30058
+# HELP machmqtt_session_owner_unknown_retries_total Session writes queued again because the session lease could not be read.
+# TYPE machmqtt_session_owner_unknown_retries_total counter
+machmqtt_session_owner_unknown_retries_total 30059
+# HELP machmqtt_session_sweep_last_completed_timestamp_seconds When the fleet's last completed session sweep began, by the NATS server's clock; 0 before the first.
+# TYPE machmqtt_session_sweep_last_completed_timestamp_seconds gauge
+machmqtt_session_sweep_last_completed_timestamp_seconds 30062
+# HELP machmqtt_session_sweep_expired_total Stored sessions this instance discarded because their Session Expiry Interval had passed with no timer left to end them.
+# TYPE machmqtt_session_sweep_expired_total counter
+machmqtt_session_sweep_expired_total 30063
+# HELP machmqtt_session_sweep_skipped_total Stored sessions a sweep left in place; one left on every pass is counted on every pass. unmarked: nothing says its connection closed. cached: this instance's own timer has it. lease_claimed: claimed since it closed. will_stored: its Will Message is still to be published. consumer_in_use: something is reading its consumer. changed: written since it was judged. read_failed: the store did not answer.
+# TYPE machmqtt_session_sweep_skipped_total counter
+machmqtt_session_sweep_skipped_total{reason="unmarked"} 30064
+machmqtt_session_sweep_skipped_total{reason="cached"} 30065
+machmqtt_session_sweep_skipped_total{reason="lease_claimed"} 30066
+machmqtt_session_sweep_skipped_total{reason="will_stored"} 30067
+machmqtt_session_sweep_skipped_total{reason="consumer_in_use"} 30068
+machmqtt_session_sweep_skipped_total{reason="changed"} 30069
+machmqtt_session_sweep_skipped_total{reason="read_failed"} 30070
+# HELP machmqtt_shared_groups_ended_total Shared Subscriptions whose consumer this instance deleted with its last session.
+# TYPE machmqtt_shared_groups_ended_total counter
+machmqtt_shared_groups_ended_total 30071
+# HELP machmqtt_shared_groups_kept_total Checks, made when a session left a Shared Subscription, that left its consumer. members: it has other sessions. attached: a member without a record is reading it, as an older instance's is. untracked: an older version made it. failed: the store did not answer, and it may be kept past its last session.
+# TYPE machmqtt_shared_groups_kept_total counter
+machmqtt_shared_groups_kept_total{reason="members"} 30072
+machmqtt_shared_groups_kept_total{reason="attached"} 30073
+machmqtt_shared_groups_kept_total{reason="untracked"} 30074
+machmqtt_shared_groups_kept_total{reason="failed"} 30075
 # HELP machmqtt_drained 1 when the instance is operator-drained (POST /admin/drain), else 0.
 # TYPE machmqtt_drained gauge
 machmqtt_drained 2107
 # HELP machmqtt_nats_connected 1 when the NATS socket is currently connected, else 0. Read with machmqtt_jetstream_degraded: connected=0 is a link outage (the broker rejects new CONNECTs with 0x88 and retries forever); connected=1 with degraded=1 is a JetStream-layer failure while the socket stays up, which machmqtt_nats_disconnects_total will NOT show.
 # TYPE machmqtt_nats_connected gauge
 machmqtt_nats_connected 1
-# HELP machmqtt_jetstream_degraded 1 when JetStream is unhealthy while the NATS socket is still up, else 0. Flips after consecutive infrastructure failures on real traffic (not a single blip). While 1, /readyz reports jetstream-degraded (503) and Clean Start=0 CONNECTs are refused 0x88, so sessions, retained messages and QoS 1/2 are unavailable on this instance.
+# HELP machmqtt_jetstream_degraded 1 when JetStream is unhealthy while the NATS socket is still up, else 0. Flips after consecutive infrastructure failures on real traffic (not a single blip). While 1, /readyz reports jetstream-degraded (503) and Clean Start=0 CONNECTs are refused 0x88, so sessions, retained messages, QoS 1/2 and $share/ delivery are unavailable on this instance.
 # TYPE machmqtt_jetstream_degraded gauge
 machmqtt_jetstream_degraded 1
 # HELP machmqtt_nats_server_version_supported 1 when the connected NATS server meets MachMQTT's minimum version, else 0. Startup refuses an older server, so 0 means the broker reconnected to one (a mixed cluster mid-rollback): it keeps serving, and the broker log has an ERROR naming the version. Upgrade that NATS server.
@@ -809,7 +869,7 @@ machmqtt_nats_server_version_supported 1
 # TYPE machmqtt_nats_stream_max_consumers gauge
 machmqtt_nats_stream_max_consumers{stream="int_msgs"} 2071
 machmqtt_nats_stream_max_consumers{stream="int_pubrel"} -1
-# HELP machmqtt_jetstream_available Whether JetStream is usable by this broker RIGHT NOW: 1 available, 0 degraded. Sampled live on every scrape from the bridge's current handle, so it reports state rather than history — unlike machmqtt_bridge_rebuilds_degraded_total, which counts that degradation happened. While 0, QoS 2 publishes and durable session writes fail; QoS 0 traffic is unaffected. Alert on 0 for longer than one scrape interval.
+# HELP machmqtt_jetstream_available Whether JetStream is usable by this broker RIGHT NOW: 1 available, 0 degraded. Sampled live on every scrape from the bridge's current handle, so it reports state rather than history — unlike machmqtt_bridge_rebuilds_degraded_total, which counts that degradation happened. While 0, QoS 2 publishes and durable session writes fail, and $share/ subscribers served by a group consumer receive nothing, QoS 0 messages included. Alert on 0 for longer than one scrape interval.
 # TYPE machmqtt_jetstream_available gauge
 machmqtt_jetstream_available 1
 # HELP machmqtt_jetstream_transitions_total Changes in JetStream availability since start. A gauge alone cannot show flapping — a bridge oscillating reads as whichever state the scrape happened to catch, and consecutive scrapes can both report 1 across several outages. A rising rate here with the gauge steady at 1 means intermittent loss that connection metrics will not show.
@@ -836,6 +896,9 @@ machmqtt_cluster_inspect_timeouts_total 1834
 # HELP machmqtt_cluster_takeover_order_skew_total Cross-node takeovers where the local and remote connect timestamps differed by less than the clock-skew window (~1s); a rising value indicates inter-node clock divergence that, under wall-clock last-writer-wins takeover ordering, could evict a legitimately-newer owner (CLUSTER-1).
 # TYPE machmqtt_cluster_takeover_order_skew_total counter
 machmqtt_cluster_takeover_order_skew_total 1848
+# HELP machmqtt_cluster_takeover_release_timeouts_total Takeovers that continued without the previous instance confirming it had saved the session, including those that did not wait for one that had just failed to answer; the resumed state may lack its latest changes.
+# TYPE machmqtt_cluster_takeover_release_timeouts_total counter
+machmqtt_cluster_takeover_release_timeouts_total 30045
 # HELP machmqtt_cluster_heartbeat_publish_failures_total Cluster heartbeat publishes that errored. A sustained non-zero rate means peers will evict this instance from their peer tables and cluster-wide operations skip it.
 # TYPE machmqtt_cluster_heartbeat_publish_failures_total counter
 machmqtt_cluster_heartbeat_publish_failures_total 2149

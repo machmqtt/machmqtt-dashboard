@@ -108,8 +108,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   plain, not an anomaly; a sustained rate means members disconnect while holding
   work. A broker that predates the counter shows "—".
 - **Will-restore outcomes from MachMQTT v1.2.1.** The Will Messages section shows
-  `machmqtt_will_restore_total` by outcome: stored wills an instance found at
-  start-up that it claimed for publishing (`fired`; see
+  `machmqtt_will_restore_total` by outcome: stored wills an instance's restore
+  passes (at start-up, and when an instance is found dead) claimed for publishing (`fired`; see
   `machmqtt_will_published_total` and `machmqtt_will_dropped_total` for what
   became of it), re-armed, left to a running owner (`owner_live`), left because
   the owner could not be asked (`owner_undetermined`), or found already taken
@@ -129,13 +129,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that predates either counter shows "—".
 - **Subscription-replace loss and duplicate counters.** The Session & Consumer
   Persistence section shows `machmqtt_replace_owed_unconfirmed_total`
-  (subscription replaces where the broker could not confirm that every message
-  the old subscription held reached the client, a possible loss under MQTT 5.0
-  section 3.8.4) and `machmqtt_replace_overlap_dedupe_overflow_total` (messages
+  (core-push-to-durable subscription replaces whose wait for the old
+  subscription to deliver what it had queued ended in a broker panic, a possible
+  loss under MQTT 5.0 section 3.8.4; a slow drain is not counted) and `machmqtt_replace_overlap_dedupe_overflow_total` (messages
   delivered while a replace's duplicate-suppression set was full, so a duplicate
   is possible but nothing is lost). A possible loss carries the critical marker
   when above zero, a possible duplicate the warning marker. A broker that
   predates either counter shows "—".
+- **Session resume, persistence, sweep and shared-group counters.** The Metrics
+  tab shows the remaining MachMQTT v1.2.1 snapshot fields. Lost messages and lost
+  session changes (resume messages lost, changes acknowledged before they were
+  saved, handovers without the latest state, unfinished teardowns, takeover
+  release timeouts, abandoned Clean Start discards) carry the critical marker
+  above zero. Unproven resume losses, owed and refused discards, refused or
+  failed resumes, and sweeps or shared groups left because the store did not
+  answer carry the warning marker. Routine outcomes are plain. A new Session
+  Sweep & Shared Groups section holds the sweep and group rows. Message stream
+  headroom is critical below the NATS max payload and "—" when no limit is set.
+  A broker that predates a field shows "—".
 - **Anomaly rows no longer rely on colour alone.** Every metric the page tints
   amber or red now also carries a warning marker and screen-reader text.
 - **Distinct bridge readiness states** — a broker whose `/readyz` answers 503
