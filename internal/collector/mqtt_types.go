@@ -287,7 +287,15 @@ type MQTTMetrics struct {
 	// QoS 1/2 messages are unrecoverable either way.
 	SharedConsumerRecreated     int64 `json:"shared_consumer_recreated"`
 	ConsumerDeletedUnderConsume int64 `json:"consumer_deleted_under_consume"`
-	HookVetoes                  int64 `json:"hook_vetoes"`
+	// ReplaceOverlapDedupeOverflow counts messages delivered while a replacing
+	// SUBSCRIBE's duplicate-suppression set was full, so a duplicate is possible
+	// but nothing is lost. ReplaceOwedUnconfirmed counts replaces that could not
+	// confirm the outgoing path delivered everything it held, a possible loss
+	// under [MQTT-3.8.4-4]; it should be zero. Pointers: a broker without the
+	// counters must stay nil rather than read as a healthy 0.
+	ReplaceOverlapDedupeOverflow *int64 `json:"replace_overlap_dedupe_overflow,omitempty"`
+	ReplaceOwedUnconfirmed       *int64 `json:"replace_owed_unconfirmed,omitempty"`
+	HookVetoes                   int64  `json:"hook_vetoes"`
 	// SysTreePublished is zero when observability.sys_tree is disabled.
 	// SysPublishBlocked counts client PUBLISH/will packets to a $SYS topic
 	// refused by the spoof-block, so non-zero means a client is attempting to

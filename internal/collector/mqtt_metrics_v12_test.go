@@ -135,6 +135,8 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"SharedMsgsReleased", derefInt64(t, "SharedMsgsReleased", m.SharedMsgsReleased), 30033},
 		{"ScramSessionsRefused", derefInt64(t, "ScramSessionsRefused", m.ScramSessionsRefused), 30039},
 		{"OutboundControlReserveUsed", derefInt64(t, "OutboundControlReserveUsed", m.OutboundControlReserveUsed), 30040},
+		{"ReplaceOverlapDedupeOverflow", derefInt64(t, "ReplaceOverlapDedupeOverflow", m.ReplaceOverlapDedupeOverflow), 30041},
+		{"ReplaceOwedUnconfirmed", derefInt64(t, "ReplaceOwedUnconfirmed", m.ReplaceOwedUnconfirmed), 30042},
 		{"MaxConnections", m.MaxConnections, 30018},
 		{"OutboundOverCeilingSweeps", m.OutboundOverCeilingSweeps, 30019},
 		{"OutboundEvictNoCandidateSweeps", m.OutboundEvictNoCandidateSweeps, 30020},
@@ -1017,17 +1019,19 @@ func TestSharedMsgsReleasedAbsentStaysNil(t *testing.T) {
 	}
 }
 
-// TestScramRefusedAndControlReserveAbsentStayNil pins, for each of the two
-// counters, that a broker without it leaves the field nil on the poll and push
+// TestExpectedZeroCountersAbsentStayNil pins, for each optional expected-zero
+// counter in its table, that a broker without it leaves the field nil on the poll and push
 // paths (an expected-zero counter must not read as a healthy 0), that a reported
 // 0 stays a pointer to 0, and that a reported value lands in its own field.
-func TestScramRefusedAndControlReserveAbsentStayNil(t *testing.T) {
+func TestExpectedZeroCountersAbsentStayNil(t *testing.T) {
 	cases := []struct {
 		name, family, key string
 		field             func(*MQTTMetrics) *int64
 	}{
 		{"ScramSessionsRefused", "machmqtt_scram_sessions_refused_total", "scram_sessions_refused", func(m *MQTTMetrics) *int64 { return m.ScramSessionsRefused }},
 		{"OutboundControlReserveUsed", "machmqtt_outbound_control_reserve_used_total", "outbound_control_reserve_used", func(m *MQTTMetrics) *int64 { return m.OutboundControlReserveUsed }},
+		{"ReplaceOverlapDedupeOverflow", "machmqtt_replace_overlap_dedupe_overflow_total", "replace_overlap_dedupe_overflow", func(m *MQTTMetrics) *int64 { return m.ReplaceOverlapDedupeOverflow }},
+		{"ReplaceOwedUnconfirmed", "machmqtt_replace_owed_unconfirmed_total", "replace_owed_unconfirmed", func(m *MQTTMetrics) *int64 { return m.ReplaceOwedUnconfirmed }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

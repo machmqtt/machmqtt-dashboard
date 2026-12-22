@@ -905,6 +905,18 @@ function MetricsTab({ data, tsMetrics }: { data: any; tsMetrics: ReturnType<type
             hint="$share/ group durables the broker found deleted and re-created. Each increment means a group member had silently stopped taking its share."
           />
           <DI
+            label="Replace: Loss Unconfirmed"
+            value={fmtOptional(data.replace_owed_unconfirmed)}
+            tone={(data.replace_owed_unconfirmed ?? 0) > 0 && 'red'}
+            hint="Subscription replaces where the broker could not confirm, within its bounded wait, that every message the old subscription held reached the client, so the client may have lost a message (MQTT 5.0 section 3.8.4). Should always be 0; each increment is also logged at ERROR. The usual cause is a client that stopped acknowledging QoS 1 messages."
+          />
+          <DI
+            label="Replace: Possible Duplicates"
+            value={fmtOptional(data.replace_overlap_dedupe_overflow)}
+            tone={(data.replace_overlap_dedupe_overflow ?? 0) > 0 && 'amber'}
+            hint="Messages delivered while a subscription replace's duplicate-suppression set was full, so the client may have received one twice. Nothing is lost. Non-zero means a replace overlapped traffic far above the validated per-subscription rate."
+          />
+          <DI
             label="Shared Messages Released"
             value={fmtOptional(data.shared_msgs_released)}
             hint="$share/ messages a member held unacknowledged when its connection ended, released back to the group. Each reaches a member again only after nats.consumer_ack_wait. Not an anomaly; a sustained rate means members disconnect while holding work."

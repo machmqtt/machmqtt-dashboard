@@ -485,6 +485,12 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			m.SharedConsumerRecreated = parseInt(value)
 		case "machmqtt_consumer_deleted_under_consume_total":
 			m.ConsumerDeletedUnderConsume = parseInt(value)
+		case "machmqtt_replace_overlap_dedupe_overflow_total":
+			overflow := parseInt(value)
+			m.ReplaceOverlapDedupeOverflow = &overflow
+		case "machmqtt_replace_owed_unconfirmed_total":
+			unconfirmed := parseInt(value)
+			m.ReplaceOwedUnconfirmed = &unconfirmed
 		case "machmqtt_hook_vetoes_total":
 			m.HookVetoes = parseInt(value)
 		case "machmqtt_sys_tree_published_total":

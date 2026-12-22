@@ -351,26 +351,31 @@ describe('MQTTBridgeDetailPage', () => {
     }
   })
 
-  // Both are expected-zero counters on a broker that reports them, so zero is
-  // plain and anything above it warns; absent (an older broker) is a dash, not 0.
+  // Expected-zero counters on a broker that reports them, so zero is plain and
+  // anything above it takes the row's tone with its cue; absent (an older
+  // broker) is a dash, not 0.
   const EXPECTED_ZERO_ROWS = [
-    ['scram_sessions_refused', 'SCRAM Sessions Refused'],
-    ['outbound_control_reserve_used', 'Outbound Control Reserve Used'],
+    ['scram_sessions_refused', 'SCRAM Sessions Refused', 'amber'],
+    ['outbound_control_reserve_used', 'Outbound Control Reserve Used', 'amber'],
+    ['replace_overlap_dedupe_overflow', 'Replace: Possible Duplicates', 'amber'],
+    ['replace_owed_unconfirmed', 'Replace: Loss Unconfirmed', 'red'],
   ] as const
+  const TONE_CUES = { amber: /warning:/, red: /critical:/ } as const
   const EXPECTED_ZERO_ARMS = [
     ['absent', undefined, '—', false],
     ['zero', 0, '0', false],
     ['non-zero', 6, '6', true],
   ] as const
 
-  it.each(EXPECTED_ZERO_ROWS.flatMap(([key, label]) => EXPECTED_ZERO_ARMS.map(([arm, value, shown, warned]) => [key, label, arm, value, shown, warned] as const)))(
-    'renders %s (%s) as %s: warning cue beyond colour only when non-zero',
-    async (key, label, _arm, value, shown, warned) => {
+  it.each(EXPECTED_ZERO_ROWS.flatMap(([key, label, tone]) => EXPECTED_ZERO_ARMS.map(([arm, value, shown, flagged]) => [key, label, arm, value, shown, tone, flagged] as const)))(
+    'renders %s (%s) as %s: tone cue beyond colour only when non-zero',
+    async (key, label, _arm, value, shown, tone, flagged) => {
       await openMetricsTab({ [key]: value })
       const row = (await screen.findByText(label)).parentElement!
       expect(within(row).getByText(shown, { exact: false })).toBeInTheDocument()
-      expect(within(row).queryByText(/warning:/) !== null).toBe(warned)
-      expect(row.querySelector('[class*="amber"]') !== null).toBe(warned)
+      expect(within(row).queryByText(TONE_CUES[tone]) !== null).toBe(flagged)
+      expect(row.querySelector(`[class*="${tone}"]`) !== null).toBe(flagged)
+      expect(row.querySelector('[class*="amber"], [class*="red"]') !== null).toBe(flagged)
     },
   )
 

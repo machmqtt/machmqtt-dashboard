@@ -127,6 +127,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `mqtt.max_connections`, and reserve
   use means a client is draining slowly, not necessarily that it stopped. A broker
   that predates either counter shows "—".
+- **Subscription-replace loss and duplicate counters.** The Session & Consumer
+  Persistence section shows `machmqtt_replace_owed_unconfirmed_total`
+  (subscription replaces where the broker could not confirm that every message
+  the old subscription held reached the client, a possible loss under MQTT 5.0
+  section 3.8.4) and `machmqtt_replace_overlap_dedupe_overflow_total` (messages
+  delivered while a replace's duplicate-suppression set was full, so a duplicate
+  is possible but nothing is lost). A possible loss carries the critical marker
+  when above zero, a possible duplicate the warning marker. A broker that
+  predates either counter shows "—".
 - **Anomaly rows no longer rely on colour alone.** Every metric the page tints
   amber or red now also carries a warning marker and screen-reader text.
 - **Distinct bridge readiness states** — a broker whose `/readyz` answers 503
