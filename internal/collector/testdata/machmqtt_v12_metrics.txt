@@ -928,7 +928,10 @@ machmqtt_cluster_lease_release_failed_total 1897
 # HELP machmqtt_cluster_owned_leases Session-ownership leases this instance currently holds.
 # TYPE machmqtt_cluster_owned_leases gauge
 machmqtt_cluster_owned_leases 1904
-# HELP machmqtt_retained_loaded Whether nothing is left to load of the stored retained messages: 1 yes, also with nats.jetstream disabled, 0 no. While 0 on an instance that is not clustered, subscriptions are not sent the messages retained before it started; a cluster also learns them from the bucket itself. Also 0 on an instance that started without JetStream and wants it. Alert on 0 for more than a few minutes.
+# HELP machmqtt_jetstream_restart_needed Whether NATS has answered JetStream requests although this instance started without JetStream (nats.jetstream: auto): 1 yes, 0 no. While 1, QoS 1 and 2, persistent sessions, retained messages and stored Wills stay off until a restart. Alert on 1.
+# TYPE machmqtt_jetstream_restart_needed gauge
+machmqtt_jetstream_restart_needed 1
+# HELP machmqtt_retained_loaded Whether no stored retained message is left to load: 1 yes, also on an instance that never had JetStream, which offers none; 0 no. While 0 on an instance that is not clustered, subscriptions are not sent the messages retained before it started. A cluster also learns them from the bucket itself, but the value stays 0 there until a load succeeds, and until a restart once the load was given up. Alert on 0 for more than a few minutes.
 # TYPE machmqtt_retained_loaded gauge
 machmqtt_retained_loaded 1
 # HELP machmqtt_self_fenced Whether this instance has fenced itself, being cut off from the others: it takes no connection and closes those it has.

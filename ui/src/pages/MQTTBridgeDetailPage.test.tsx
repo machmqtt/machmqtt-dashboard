@@ -428,6 +428,17 @@ describe('MQTTBridgeDetailPage', () => {
   })
 
   it.each([
+    [1, 'Needed', true],
+    [0, 'Not needed', false],
+    [undefined, '—', false],
+  ] as const)('renders jetstream_restart_needed = %s as %s, flagged only at 1', async (needed, shown, flagged) => {
+    await openMetricsTab({ jetstream_restart_needed: needed })
+    const value = (await screen.findByText('Restart for JetStream')).nextElementSibling!
+    expect(value).toHaveTextContent(shown)
+    expect(/critical:/.test(value.textContent ?? '')).toBe(flagged)
+  })
+
+  it.each([
     ['auth_fail_refused_without_error', 'Refused Without Error'],
     ['auth_fail_no_topic_claims', 'No Topic Claims'],
     ['rejected_session_identity', 'Session of Another Login'],

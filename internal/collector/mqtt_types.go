@@ -790,8 +790,13 @@ type MQTTMetrics struct {
 	// been. Pointers: an older broker does not fence.
 	SelfFenced *int64 `json:"self_fenced,omitempty"`
 	SelfFences *int64 `json:"self_fence_total,omitempty"`
+	// JetStreamRestartNeeded is 1 once NATS answers JetStream requests on a
+	// broker that started without JetStream; QoS 1 and 2 and what depends on
+	// them stay off until it restarts. A pointer: an older broker does not
+	// report it.
+	JetStreamRestartNeeded *int64 `json:"jetstream_restart_needed,omitempty"`
 	// RetainedLoaded is 1 when nothing is left to load of the stored retained
-	// messages, also with nats.jetstream disabled. While 0, a broker that is not
+	// messages, also on a broker that never had JetStream. While 0, a broker that is not
 	// clustered does not send subscriptions the messages retained before it
 	// started. A pointer: an older broker does not report it.
 	RetainedLoaded *int64 `json:"retained_loaded,omitempty"`

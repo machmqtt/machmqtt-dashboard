@@ -893,10 +893,16 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             hint="Degraded means JetStream is unhealthy while the NATS socket is still up — the failure mode with no other live signal, because the disconnect counters stay flat throughout it. Sessions, retained messages, QoS 1/2 and $share/ delivery are unavailable on this instance meanwhile."
           />
           <DI
+            label="Restart for JetStream"
+            value={fmtState(data.jetstream_restart_needed, 'Needed', 'Not needed')}
+            tone={data.jetstream_restart_needed === 1 && 'red'}
+            hint="Needed means this broker started without JetStream and NATS answers JetStream requests now. QoS 1 and 2, persistent sessions, retained messages and stored Wills stay off until it is restarted."
+          />
+          <DI
             label="Retained Load"
             value={fmtState(data.retained_loaded, 'Loaded', 'Not loaded')}
             tone={data.retained_loaded === 0 && 'red'}
-            hint="While Not loaded, a broker that is not clustered does not send new subscriptions the messages retained before it started; a cluster also learns them from the bucket itself. Also Not loaded on a broker that started without JetStream and wants it."
+            hint="While Not loaded, a broker that is not clustered does not send new subscriptions the messages retained before it started; a cluster also learns them from the bucket itself. A broker that never had JetStream offers no retained messages and reads Loaded."
           />
           <DI
             label="Self-Fence"
