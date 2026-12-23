@@ -78,6 +78,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   called by this module.
 
 ### Added
+- **Retained messages not loaded are shown (MachMQTT v1.3.0).** The bridge detail
+  page shows red while a broker has not loaded its stored retained messages.
 - **A broker that has fenced itself is shown as such (MachMQTT v1.3.0).** The overview
   and bridge detail pages carry a red *Fenced* badge, and the detail page shows the
   fence state and how often the broker has fenced. The fixture follows the broker's

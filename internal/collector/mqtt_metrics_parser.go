@@ -446,6 +446,8 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			m.NATSConnected = parseInt(value)
 		case "machmqtt_jetstream_degraded":
 			m.JetStreamDegraded = parseInt(value)
+		case "machmqtt_retained_loaded":
+			m.RetainedLoaded = optionalInt(value)
 		case "machmqtt_self_fenced":
 			m.SelfFenced = optionalInt(value)
 		case "machmqtt_self_fence_total":

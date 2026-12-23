@@ -417,6 +417,17 @@ describe('MQTTBridgeDetailPage', () => {
   })
 
   it.each([
+    [1, 'Loaded', false],
+    [0, 'Not loaded', true],
+    [undefined, '—', false],
+  ] as const)('renders retained_loaded = %s as %s, flagged only at 0', async (loaded, shown, flagged) => {
+    await openMetricsTab({ retained_loaded: loaded })
+    const value = (await screen.findByText('Retained Messages', { selector: 'div' })).nextElementSibling!
+    expect(value).toHaveTextContent(shown)
+    expect(/critical:/.test(value.textContent ?? '')).toBe(flagged)
+  })
+
+  it.each([
     ['auth_fail_refused_without_error', 'Refused Without Error'],
     ['auth_fail_no_topic_claims', 'No Topic Claims'],
     ['rejected_session_identity', 'Session of Another Login'],

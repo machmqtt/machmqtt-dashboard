@@ -790,6 +790,10 @@ type MQTTMetrics struct {
 	// been. Pointers: an older broker does not fence.
 	SelfFenced *int64 `json:"self_fenced,omitempty"`
 	SelfFences *int64 `json:"self_fence_total,omitempty"`
+	// RetainedLoaded is 1 once the stored retained messages are loaded. While 0,
+	// subscriptions are not sent the messages retained before this instance
+	// started. A pointer: an older broker does not report it.
+	RetainedLoaded *int64 `json:"retained_loaded,omitempty"`
 	// JetStreamAvailable is a LIVE 0/1 gauge sampled from the bridge's current
 	// handle on every scrape: 1 = the broker holds one, 0 = it does not, or
 	// nats.jetstream is disabled (QoS 2 publishes and durable session writes
