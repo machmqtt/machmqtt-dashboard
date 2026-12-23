@@ -896,7 +896,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             label="Retained Load"
             value={fmtState(data.retained_loaded, 'Loaded', 'Not loaded')}
             tone={data.retained_loaded === 0 && 'red'}
-            hint="While Not loaded, new subscriptions are not sent the messages retained before this instance started. Also Not loaded on an instance that started without JetStream or has nats.jetstream disabled."
+            hint="While Not loaded, a broker that is not clustered does not send new subscriptions the messages retained before it started; a cluster also learns them from the bucket itself. Also Not loaded on a broker that started without JetStream and wants it."
           />
           <DI
             label="Self-Fence"
