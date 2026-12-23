@@ -791,9 +791,11 @@ type MQTTMetrics struct {
 	SelfFenced *int64 `json:"self_fenced,omitempty"`
 	SelfFences *int64 `json:"self_fence_total,omitempty"`
 	// JetStreamAvailable is a LIVE 0/1 gauge sampled from the bridge's current
-	// handle on every scrape: 1 = JetStream usable right now, 0 = degraded
-	// (QoS 2 publishes and durable session writes failing, and $share/
-	// subscribers served by a group consumer receiving nothing, QoS 0 included).
+	// handle on every scrape: 1 = the broker holds one, 0 = it does not, or
+	// nats.jetstream is disabled (QoS 2 publishes and durable session writes
+	// failing, and $share/ subscribers served by a group consumer receiving
+	// nothing, QoS 0 included). An unhealthy JetStream behind a live handle shows
+	// in JetStreamDegraded, not here.
 	// State, not history — the historical counterpart is JetStreamTransitions.
 	// Render as a level/state chip, never a rate.
 	JetStreamAvailable int64 `json:"jetstream_available"`

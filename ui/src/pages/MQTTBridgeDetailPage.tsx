@@ -909,13 +909,13 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             label="JetStream (Live)"
             value={fmtState(data.jetstream_available, 'Available', 'Unavailable')}
             tone={data.jetstream_available === 0 && 'red'}
-            hint="Sampled from the bridge's current handle on this scrape — state right now, not history. While Unavailable, QoS 2 publishes and durable session writes fail, and $share/ subscribers served by a group consumer receive nothing, QoS 0 messages included."
+            hint="Whether the broker holds a JetStream handle on this scrape — state right now, not history. An unhealthy JetStream behind a live handle does not show here: see the degraded state. While Unavailable, QoS 2 publishes and durable session writes fail, and $share/ subscribers served by a group consumer receive nothing, QoS 0 messages included."
           />
           <DI
             label="JetStream Flips"
             value={fmtNum(data.jetstream_transitions)}
             tone={(data.jetstream_transitions ?? 0) > 2 && 'amber'}
-            hint="Healthy↔degraded transitions since broker start — a cumulative counter, so read its RATE: a rising rate means JetStream is flapping, which the live state chip alone cannot show."
+            hint="Changes in JetStream availability since broker start — a cumulative counter, so read its RATE: a rising rate means JetStream is flapping, which the live state chip alone cannot show."
           />
           <DI
             label="Consumers Awaiting Re-Attach"

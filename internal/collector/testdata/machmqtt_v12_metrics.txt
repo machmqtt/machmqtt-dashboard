@@ -871,7 +871,7 @@ machmqtt_nats_server_version_supported 1
 # TYPE machmqtt_nats_stream_max_consumers gauge
 machmqtt_nats_stream_max_consumers{stream="int_msgs"} 2071
 machmqtt_nats_stream_max_consumers{stream="int_pubrel"} -1
-# HELP machmqtt_jetstream_available Whether JetStream is usable by this broker RIGHT NOW: 1 available, 0 degraded. Sampled live on every scrape from the bridge's current handle, so it reports state rather than history — unlike machmqtt_bridge_rebuilds_degraded_total, which counts that degradation happened. While 0, QoS 2 publishes and durable session writes fail, and $share/ subscribers served by a group consumer receive nothing, QoS 0 messages included. Alert on 0 for longer than one scrape interval.
+# HELP machmqtt_jetstream_available Whether the broker holds a JetStream handle: 1 yes, 0 no, and always 0 with nats.jetstream disabled. It does not detect an unhealthy JetStream behind a live handle: see machmqtt_jetstream_degraded. Sampled on every scrape, so it reports state rather than history, unlike machmqtt_bridge_rebuilds_degraded_total. While 0, QoS 2 publishes and durable session writes fail, and $share/ subscribers served by a group consumer receive nothing, QoS 0 messages included. Where JetStream is in use, alert on 0 for longer than one scrape interval.
 # TYPE machmqtt_jetstream_available gauge
 machmqtt_jetstream_available 1
 # HELP machmqtt_jetstream_transitions_total Changes in JetStream availability since start. A gauge alone cannot show flapping — a bridge oscillating reads as whichever state the scrape happened to catch, and consecutive scrapes can both report 1 across several outages. A rising rate here with the gauge steady at 1 means intermittent loss that connection metrics will not show.
