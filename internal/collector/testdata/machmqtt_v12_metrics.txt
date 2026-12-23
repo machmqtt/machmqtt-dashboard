@@ -25,7 +25,7 @@ machmqtt_ws_sockets_accepted_total 1057
 # HELP machmqtt_connections_rejected_total DEPRECATED — use machmqtt_connections_rejected_by_reason_total. Total MQTT connections rejected at accept (sum of all reasons).
 # TYPE machmqtt_connections_rejected_total counter
 machmqtt_connections_rejected_total 8757
-# HELP machmqtt_connections_rejected_by_reason_total MQTT connections rejected at accept, labelled by remediation path. reason="pool_full" cannot increment since v1.2.0 (a full handshake pool queues arrivals in the kernel backlog instead of closing them); it is retained for dashboard compatibility.
+# HELP machmqtt_connections_rejected_by_reason_total MQTT connections refused at accept or at CONNECT, labelled by remediation path. reason="pool_full" cannot increment since v1.2.0 (a full handshake pool queues arrivals in the kernel backlog instead of closing them); it is retained for dashboard compatibility.
 # TYPE machmqtt_connections_rejected_by_reason_total counter
 machmqtt_connections_rejected_by_reason_total{reason="max_conns"} 1064
 machmqtt_connections_rejected_by_reason_total{reason="mem_budget"} 1071
