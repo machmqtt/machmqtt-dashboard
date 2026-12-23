@@ -422,7 +422,7 @@ describe('MQTTBridgeDetailPage', () => {
     [undefined, '—', false],
   ] as const)('renders retained_loaded = %s as %s, flagged only at 0', async (loaded, shown, flagged) => {
     await openMetricsTab({ retained_loaded: loaded })
-    const value = (await screen.findByText('Retained Messages', { selector: 'div' })).nextElementSibling!
+    const value = (await screen.findByText('Retained Load')).nextElementSibling!
     expect(value).toHaveTextContent(shown)
     expect(/critical:/.test(value.textContent ?? '')).toBe(flagged)
   })
