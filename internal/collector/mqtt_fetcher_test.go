@@ -543,6 +543,7 @@ func TestMQTTFetchStatusDrainingState(t *testing.T) {
 const (
 	readyzReady     = `{"status":"ready","nats_connected":true}`
 	readyzDraining  = `{"status":"draining","nats_connected":true}`
+	readyzFenced    = `{"status":"fenced","nats_connected":false}`
 	readyzJSDegrade = `{"status":"jetstream-degraded","nats_connected":true,"jetstream_ready":false}`
 	readyzNotReady  = `{"status":"not ready","nats_connected":false}`
 )
@@ -666,11 +667,13 @@ func TestMQTTFetchStatusReadyzStateMapping(t *testing.T) {
 		wantReady    bool
 		wantDraining bool
 		wantDegraded bool
+		wantFenced   bool
 	}{
-		{"ready", http.StatusOK, readyzReady, true, false, false},
-		{"draining", http.StatusServiceUnavailable, readyzDraining, false, true, false},
-		{"jetstream degraded", http.StatusServiceUnavailable, readyzJSDegrade, false, false, true},
-		{"not ready", http.StatusServiceUnavailable, readyzNotReady, false, false, false},
+		{"ready", http.StatusOK, readyzReady, true, false, false, false},
+		{"draining", http.StatusServiceUnavailable, readyzDraining, false, true, false, false},
+		{"jetstream degraded", http.StatusServiceUnavailable, readyzJSDegrade, false, false, true, false},
+		{"fenced", http.StatusServiceUnavailable, readyzFenced, false, false, false, true},
+		{"not ready", http.StatusServiceUnavailable, readyzNotReady, false, false, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -689,6 +692,9 @@ func TestMQTTFetchStatusReadyzStateMapping(t *testing.T) {
 			}
 			if status.JetStreamDegraded != tc.wantDegraded {
 				t.Errorf("JetStreamDegraded = %v, want %v", status.JetStreamDegraded, tc.wantDegraded)
+			}
+			if status.Fenced != tc.wantFenced {
+				t.Errorf("Fenced = %v, want %v", status.Fenced, tc.wantFenced)
 			}
 			// Every state above answered /readyz, so none of them is an error.
 			if !status.ConnzAvailable {

@@ -21,16 +21,20 @@ type MQTTBridgeStatus struct {
 	// broker also reports a jetstream_degraded METRIC on its snapshot, mirrored
 	// as MQTTMetrics.JetStreamDegraded (int64, not bool); that one is a metric
 	// sampled with the rest, not the readiness the UI badges.
-	JetStreamDegraded bool          `json:"jetstream_degraded"`
-	Connections       int           `json:"connections"`
-	NATSConnected     bool          `json:"nats_connected"`
-	ConnzAvailable    bool          `json:"connz_available"`
-	TotalConnections  int64         `json:"total_connections"`
-	NATS              *MQTTNATSDiag `json:"nats,omitempty"`
-	Connz             *MQTTConnz    `json:"connz,omitempty"`
-	Pool              *MQTTPool     `json:"pool,omitempty"`
-	Metrics           *MQTTMetrics  `json:"metrics,omitempty"`
-	Error             string        `json:"error,omitempty"`
+	JetStreamDegraded bool `json:"jetstream_degraded"`
+	// Fenced is the bridge's "fenced" readyz state: cut off from the other
+	// instances, it has closed its clients and refuses new ones. Seen mostly by
+	// polling, for a bridge without NATS cannot push.
+	Fenced           bool          `json:"fenced"`
+	Connections      int           `json:"connections"`
+	NATSConnected    bool          `json:"nats_connected"`
+	ConnzAvailable   bool          `json:"connz_available"`
+	TotalConnections int64         `json:"total_connections"`
+	NATS             *MQTTNATSDiag `json:"nats,omitempty"`
+	Connz            *MQTTConnz    `json:"connz,omitempty"`
+	Pool             *MQTTPool     `json:"pool,omitempty"`
+	Metrics          *MQTTMetrics  `json:"metrics,omitempty"`
+	Error            string        `json:"error,omitempty"`
 }
 
 // MQTTMetrics holds parsed Prometheus metrics from the bridge /metrics endpoint.
@@ -782,6 +786,10 @@ type MQTTMetrics struct {
 	// bridge's displayed state. See MQTTBridgeStatus.JetStreamDegraded.
 	NATSConnected     int64 `json:"nats_connected"`
 	JetStreamDegraded int64 `json:"jetstream_degraded"`
+	// SelfFenced is 1 while this instance is fenced, SelfFences how often it has
+	// been. Pointers: an older broker does not fence.
+	SelfFenced *int64 `json:"self_fenced,omitempty"`
+	SelfFences *int64 `json:"self_fence_total,omitempty"`
 	// JetStreamAvailable is a LIVE 0/1 gauge sampled from the bridge's current
 	// handle on every scrape: 1 = JetStream usable right now, 0 = degraded
 	// (QoS 2 publishes and durable session writes failing, and $share/

@@ -58,6 +58,8 @@ interface BridgeStatus {
   // MQTT service up, JetStream currently unavailable (bridge readyz state
   // "jetstream-degraded"). Distinct from unreachable: the admin API answered.
   jetstream_degraded?: boolean
+  // Cut off from the other instances: clients closed, new ones refused.
+  fenced?: boolean
   connections: number
   nats_connected: boolean
   connz_available: boolean
@@ -270,9 +272,14 @@ export function MQTTOverviewPage() {
                       JS Degraded
                     </span>
                   )}
+                  {s?.fenced && (
+                    <span className="shrink-0 text-xs font-medium text-red-700 bg-red-100 dark:bg-red-900/40 dark:text-red-300 rounded px-2 py-0.5" title="Cut off from the other brokers: it has disconnected its clients and refuses new ones until NATS is back">
+                      Fenced
+                    </span>
+                  )}
                   {/* Reachable but in none of the named states (e.g. still starting,
                       or NATS down): label it rather than leaving only a yellow dot. */}
-                  {b.reachable && s && !s.ready && !s.draining && !s.jetstream_degraded && (
+                  {b.reachable && s && !s.ready && !s.draining && !s.jetstream_degraded && !s.fenced && (
                     <span className="shrink-0 text-xs font-medium text-amber-700 bg-amber-100 dark:bg-amber-900/40 dark:text-amber-300 rounded px-2 py-0.5" title="The bridge reports it is not ready to accept MQTT connections">
                       Not Ready
                     </span>

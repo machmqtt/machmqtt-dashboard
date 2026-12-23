@@ -928,3 +928,9 @@ machmqtt_cluster_lease_release_failed_total 1897
 # HELP machmqtt_cluster_owned_leases Session-ownership leases this instance currently holds.
 # TYPE machmqtt_cluster_owned_leases gauge
 machmqtt_cluster_owned_leases 1904
+# HELP machmqtt_self_fenced Whether this instance has fenced itself, being cut off from the others: it takes no connection and closes those it has.
+# TYPE machmqtt_self_fenced gauge
+machmqtt_self_fenced 1
+# HELP machmqtt_self_fence_total Times this instance has fenced itself.
+# TYPE machmqtt_self_fence_total counter
+machmqtt_self_fence_total 30078

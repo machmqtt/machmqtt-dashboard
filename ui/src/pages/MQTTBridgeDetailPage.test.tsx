@@ -134,7 +134,7 @@ describe('MQTTBridgeDetailPage', () => {
       if (url.endsWith('/pool')) return json(pool)
       if (url.endsWith('/license')) return json(license)
       if (url.endsWith('/cluster')) return json(cluster)
-      if (url.endsWith('/readyz')) return json({ jetstream_degraded: true })
+      if (url.endsWith('/readyz')) return json({ jetstream_degraded: true, fenced: true })
       return json({ method: init?.method }, 404)
     })
 
@@ -142,6 +142,7 @@ describe('MQTTBridgeDetailPage', () => {
     expect(await screen.findByText('JetStream Account')).toBeInTheDocument()
     expect(screen.getAllByText('Draining').length).toBeGreaterThan(0)
     expect(screen.getByText('JS Degraded')).toBeInTheDocument()
+    expect(screen.getByText('Fenced')).toBeInTheDocument()
     expect(screen.getByText('ORDERS')).toBeInTheDocument()
     expect(screen.getByText('SESSIONS')).toBeInTheDocument()
 
@@ -407,6 +408,7 @@ describe('MQTTBridgeDetailPage', () => {
     ['auth_fail_refused_without_error', 'Refused Without Error'],
     ['auth_fail_no_topic_claims', 'No Topic Claims'],
     ['rejected_session_identity', 'Session of Another Login'],
+    ['self_fence_total', 'Times Fenced'],
     ['bridge_consumer_core_shared_force_disconnected', 'Core Shared Force-Disconnected'],
     ['session_owner_unknown_retries', 'Owner Unknown Retries'],
     ['session_sweep_expired', 'Swept: Expired'],

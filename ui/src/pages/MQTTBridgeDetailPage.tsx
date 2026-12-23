@@ -171,6 +171,11 @@ export function MQTTBridgeDetailPage({ role }: { role?: string }) {
             JS Degraded
           </span>
         )}
+        {readyz?.fenced && (
+          <span className="text-xs font-medium text-red-700 bg-red-100 dark:bg-red-900/40 dark:text-red-300 rounded px-2 py-0.5" title="Cut off from the other brokers: it has disconnected its clients and refuses new ones until NATS is back">
+            Fenced
+          </span>
+        )}
       </div>
 
       {loadError && (
@@ -889,6 +894,13 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             tone={data.jetstream_degraded === 1 && 'red'}
             hint="Degraded means JetStream is unhealthy while the NATS socket is still up — the failure mode with no other live signal, because the disconnect counters stay flat throughout it. Sessions, retained messages, QoS 1/2 and $share/ delivery are unavailable on this instance meanwhile."
           />
+          <DI
+            label="Self-Fence"
+            value={fmtState(data.self_fenced, 'Fenced', 'Clear')}
+            tone={data.self_fenced === 1 && 'red'}
+            hint="Fenced means this broker was cut off from the others: it has disconnected its clients, so that they can connect elsewhere, and refuses new ones until NATS is back. A broker that runs alone never fences."
+          />
+          <DI label="Times Fenced" value={fmtOptional(data.self_fence_total)} />
           <DI
             label="NATS Server Version"
             value={fmtState(data.nats_server_version_supported, 'Supported', 'Unsupported')}

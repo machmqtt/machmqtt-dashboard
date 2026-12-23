@@ -195,12 +195,12 @@ func (f *MQTTBridgeFetcher) FetchClusterInspect(ctx context.Context, clientID st
 // yields all-false: the bridge answered, it just isn't in a state this build
 // names. Shared by the poll path and the per-bridge readyz proxy so the two
 // cannot drift.
-func ReadyzState(status string) (ready, draining, jetStreamDegraded bool) {
-	return status == "ready", status == "draining", status == "jetstream-degraded"
+func ReadyzState(status string) (ready, draining, jetStreamDegraded, fenced bool) {
+	return status == "ready", status == "draining", status == "jetstream-degraded", status == "fenced"
 }
 
 // FetchReadyz reads the bridge's readiness state. A 503 is a valid, decodable
-// answer here — "draining", "jetstream-degraded" and "not ready" all report it —
+// answer here — "draining", "jetstream-degraded", "fenced" and "not ready" all report it —
 // so only a transport failure or an unexpected status yields an error.
 func (f *MQTTBridgeFetcher) FetchReadyz(ctx context.Context) (*MQTTReadyz, error) {
 	var r MQTTReadyz
@@ -284,7 +284,7 @@ func (f *MQTTBridgeFetcher) FetchStatus(ctx context.Context) *MQTTBridgeStatus {
 		status.Error = err.Error()
 		return status
 	}
-	status.Ready, status.Draining, status.JetStreamDegraded = ReadyzState(readyz.Status)
+	status.Ready, status.Draining, status.JetStreamDegraded, status.Fenced = ReadyzState(readyz.Status)
 	status.NATSConnected = readyz.NATSConnected
 
 	if diag, err := f.FetchDiagNATS(ctx); err == nil {

@@ -533,13 +533,14 @@ func (s *Server) handleMQTTReadyz(w http.ResponseWriter, r *http.Request) {
 			s.log.Warn("mqtt bridge request failed", "err", err)
 			return map[string]any{"available": false, "reason": "bridge request failed"}, false
 		}
-		ready, draining, jsDegraded := collector.ReadyzState(readyz.Status)
+		ready, draining, jsDegraded, fenced := collector.ReadyzState(readyz.Status)
 		return map[string]any{
 			"available":          true,
 			"status":             readyz.Status,
 			"ready":              ready,
 			"draining":           draining,
 			"jetstream_degraded": jsDegraded,
+			"fenced":             fenced,
 			"nats_connected":     readyz.NATSConnected,
 		}, true
 	})

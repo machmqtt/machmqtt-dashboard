@@ -418,7 +418,7 @@ func bridgeMsgToInstance(name string, m *BridgeMetricsMsg) MQTTBridgeInstance {
 	// Prefer the broker's explicit ready_state (same vocabulary as /readyz, so
 	// push and poll bridges render identical badges). Brokers that predate the
 	// field keep the derived fallback: NATS link up and not draining.
-	ready, drainingState, jsDegraded := ReadyzState(m.ReadyState)
+	ready, drainingState, jsDegraded, fenced := ReadyzState(m.ReadyState)
 	if m.ReadyState == "" {
 		ready, drainingState, jsDegraded = m.NATS.Connected && !drained, false, false
 	}
@@ -428,6 +428,7 @@ func bridgeMsgToInstance(name string, m *BridgeMetricsMsg) MQTTBridgeInstance {
 		Ready:             ready,
 		Draining:          drained || drainingState,
 		JetStreamDegraded: jsDegraded,
+		Fenced:            fenced,
 		Connections:       int(metrics.ConnectionsActive),
 		NATSConnected:     m.NATS.Connected,
 		Pool:              pool,
