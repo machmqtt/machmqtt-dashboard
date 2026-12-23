@@ -78,14 +78,18 @@ type MQTTMetrics struct {
 	// RejectedMemBudget is NOT part of the ConnectionsRejected umbrella above:
 	// the broker sums only the other eight reasons into
 	// machmqtt_connections_rejected_total, so this one must be read separately.
-	RejectedMemBudget      int64 `json:"rejected_mem_budget"`
-	RejectedLicense        int64 `json:"rejected_license"`
-	RejectedPerIPConns     int64 `json:"rejected_per_ip_conns"`
-	RejectedPerIPAccept    int64 `json:"rejected_per_ip_accept"`
-	RejectedPoolFull       int64 `json:"rejected_pool_full"`
-	RejectedConnectTimeout int64 `json:"rejected_connect_timeout"`
-	RejectedAuthTimeout    int64 `json:"rejected_auth_timeout"`
-	RejectedWorkerPool     int64 `json:"rejected_worker_pool"`
+	RejectedMemBudget int64 `json:"rejected_mem_budget"`
+	RejectedLicense   int64 `json:"rejected_license"`
+	// RejectedSessionIdentity counts CONNECTs refused with 0x87 because the
+	// session belongs to another login (auth.bind_session_to_identity). Not part
+	// of the umbrella either. A pointer: an older broker does not check.
+	RejectedSessionIdentity *int64 `json:"rejected_session_identity,omitempty"`
+	RejectedPerIPConns      int64  `json:"rejected_per_ip_conns"`
+	RejectedPerIPAccept     int64  `json:"rejected_per_ip_accept"`
+	RejectedPoolFull        int64  `json:"rejected_pool_full"`
+	RejectedConnectTimeout  int64  `json:"rejected_connect_timeout"`
+	RejectedAuthTimeout     int64  `json:"rejected_auth_timeout"`
+	RejectedWorkerPool      int64  `json:"rejected_worker_pool"`
 
 	// Dispatch-pool saturation (machmqtt_dispatch_slots_active{pool=...}).
 	// At the pool size a v1.2+ broker pauses Accept() (arrivals queue in the kernel
@@ -116,6 +120,9 @@ type MQTTMetrics struct {
 	// mqtt.max_connections. A pointer: a broker without the counter must stay nil
 	// rather than read as a healthy 0.
 	ScramSessionsRefused *int64 `json:"scram_sessions_refused,omitempty"`
+	// AuthFailNoTopicClaims counts OAuth2 tokens refused because they list no
+	// topics and auth.oauth2.default_acl is deny. Already part of AuthFailure.
+	AuthFailNoTopicClaims *int64 `json:"auth_fail_no_topic_claims,omitempty"`
 	// AuthFailRefusedNoError counts clients an authenticator refused without
 	// returning an error; no built-in one does. Already part of AuthFailure.
 	AuthFailRefusedNoError *int64 `json:"auth_fail_refused_without_error,omitempty"`

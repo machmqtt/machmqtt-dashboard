@@ -405,6 +405,8 @@ describe('MQTTBridgeDetailPage', () => {
 
   it.each([
     ['auth_fail_refused_without_error', 'Refused Without Error'],
+    ['auth_fail_no_topic_claims', 'No Topic Claims'],
+    ['rejected_session_identity', 'Session of Another Login'],
     ['bridge_consumer_core_shared_force_disconnected', 'Core Shared Force-Disconnected'],
     ['session_owner_unknown_retries', 'Owner Unknown Retries'],
     ['session_sweep_expired', 'Swept: Expired'],

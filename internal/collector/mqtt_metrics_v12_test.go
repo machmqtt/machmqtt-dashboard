@@ -96,7 +96,7 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		// The umbrella deliberately excludes mem_budget, so it must NOT equal
 		// the sum of all nine reasons (8757 + 1071).
 		{"ConnectionsRejected", m.ConnectionsRejected, 8757},
-		{"AuthFailure", m.AuthFailure, 13013 + 30025 + 30043},
+		{"AuthFailure", m.AuthFailure, 13013 + 30025 + 30043 + 30077},
 		// machmqtt #160: PUBLISH-rejected and op-queue-dropped counters. Both
 		// broker families emit ONLY labeled series (no umbrella line on the
 		// wire), so PublishRejectedState and OpQueueDropped are sums the
@@ -138,6 +138,8 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"ReplaceOverlapDedupeOverflow", derefInt64(t, "ReplaceOverlapDedupeOverflow", m.ReplaceOverlapDedupeOverflow), 30041},
 		{"ReplaceOwedUnconfirmed", derefInt64(t, "ReplaceOwedUnconfirmed", m.ReplaceOwedUnconfirmed), 30042},
 		{"AuthFailRefusedNoError", derefInt64(t, "AuthFailRefusedNoError", m.AuthFailRefusedNoError), 30043},
+		{"RejectedSessionIdentity", derefInt64(t, "RejectedSessionIdentity", m.RejectedSessionIdentity), 30076},
+		{"AuthFailNoTopicClaims", derefInt64(t, "AuthFailNoTopicClaims", m.AuthFailNoTopicClaims), 30077},
 		{"BridgeConsumerCoreSharedForceDisconnected", derefInt64(t, "BridgeConsumerCoreSharedForceDisconnected", m.BridgeConsumerCoreSharedForceDisconnected), 30044},
 		{"ClusterTakeoverReleaseTimeouts", derefInt64(t, "ClusterTakeoverReleaseTimeouts", m.ClusterTakeoverReleaseTimeouts), 30045},
 		{"MsgsResumeMissing", derefInt64(t, "MsgsResumeMissing", m.MsgsResumeMissing), 30046},
@@ -1086,6 +1088,8 @@ func TestOptionalScalarsAbsentStayNil(t *testing.T) {
 		{"ReplaceOverlapDedupeOverflow", "machmqtt_replace_overlap_dedupe_overflow_total", "replace_overlap_dedupe_overflow", func(m *MQTTMetrics) *int64 { return m.ReplaceOverlapDedupeOverflow }},
 		{"ReplaceOwedUnconfirmed", "machmqtt_replace_owed_unconfirmed_total", "replace_owed_unconfirmed", func(m *MQTTMetrics) *int64 { return m.ReplaceOwedUnconfirmed }},
 		{"AuthFailRefusedNoError", `machmqtt_auth_failure_total{reason="refused_without_error"}`, "auth_fail_refused_without_error", func(m *MQTTMetrics) *int64 { return m.AuthFailRefusedNoError }},
+		{"RejectedSessionIdentity", `machmqtt_connections_rejected_by_reason_total{reason="session_identity"}`, "rejected_session_identity", func(m *MQTTMetrics) *int64 { return m.RejectedSessionIdentity }},
+		{"AuthFailNoTopicClaims", `machmqtt_auth_failure_total{reason="no_topic_claims"}`, "auth_fail_no_topic_claims", func(m *MQTTMetrics) *int64 { return m.AuthFailNoTopicClaims }},
 		{"BridgeConsumerCoreSharedForceDisconnected", `machmqtt_bridge_consumer_reattach_total{result="core_shared_force_disconnected"}`, "bridge_consumer_core_shared_force_disconnected", func(m *MQTTMetrics) *int64 { return m.BridgeConsumerCoreSharedForceDisconnected }},
 		{"ClusterTakeoverReleaseTimeouts", `machmqtt_cluster_takeover_release_timeouts_total`, "cluster_takeover_release_timeouts", func(m *MQTTMetrics) *int64 { return m.ClusterTakeoverReleaseTimeouts }},
 		{"MsgsResumeMissing", `machmqtt_client_messages_resume_missing_total{reason="lost"}`, "msgs_resume_missing", func(m *MQTTMetrics) *int64 { return m.MsgsResumeMissing }},

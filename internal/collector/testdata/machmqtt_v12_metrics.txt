@@ -29,6 +29,7 @@ machmqtt_connections_rejected_total 8757
 # TYPE machmqtt_connections_rejected_by_reason_total counter
 machmqtt_connections_rejected_by_reason_total{reason="max_conns"} 1064
 machmqtt_connections_rejected_by_reason_total{reason="mem_budget"} 1071
+machmqtt_connections_rejected_by_reason_total{reason="session_identity"} 30076
 machmqtt_connections_rejected_by_reason_total{reason="license"} 1078
 machmqtt_connections_rejected_by_reason_total{reason="per_ip_conns"} 1085
 machmqtt_connections_rejected_by_reason_total{reason="per_ip_accept"} 1092
@@ -64,7 +65,7 @@ machmqtt_ws_connections_total 1029
 # HELP machmqtt_auth_success_total Successful MQTT client authentications.
 # TYPE machmqtt_auth_success_total counter
 machmqtt_auth_success_total 1141
-# HELP machmqtt_auth_failure_total Failed MQTT client authentication attempts by reason. OAuth2-specific reasons (token_expired, bad_signature, claim_mismatch, token_revoked, jwks_unavailable) are always 0 for non-OAuth2 deployments; webhook reasons (webhook_denied = the webhook rejected the credentials, webhook_unavailable = no trustworthy webhook decision, CONNACK 0x88) are always 0 unless auth.type is http. refused_without_error = an authenticator refused a client without returning an error; no built-in one does.
+# HELP machmqtt_auth_failure_total Failed MQTT client authentication attempts by reason. OAuth2-specific reasons (token_expired, bad_signature, claim_mismatch, token_revoked, no_topic_claims, jwks_unavailable) are always 0 for non-OAuth2 deployments; webhook reasons (webhook_denied = the webhook rejected the credentials, webhook_unavailable = no trustworthy webhook decision, CONNACK 0x88) are always 0 unless auth.type is http. refused_without_error = an authenticator refused a client without returning an error; no built-in one does.
 # TYPE machmqtt_auth_failure_total counter
 machmqtt_auth_failure_total{reason="bad_credentials"} 1148
 machmqtt_auth_failure_total{reason="enhanced"} 1155
@@ -74,6 +75,7 @@ machmqtt_auth_failure_total{reason="token_expired"} 1183
 machmqtt_auth_failure_total{reason="bad_signature"} 1190
 machmqtt_auth_failure_total{reason="claim_mismatch"} 1197
 machmqtt_auth_failure_total{reason="token_revoked"} 30025
+machmqtt_auth_failure_total{reason="no_topic_claims"} 30077
 machmqtt_auth_failure_total{reason="jwks_unavailable"} 1204
 machmqtt_auth_failure_total{reason="license"} 1176
 machmqtt_auth_failure_total{reason="webhook_denied"} 1211

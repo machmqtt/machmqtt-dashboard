@@ -544,8 +544,9 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Auth Timeout" value={fmtNum(data.rejected_auth_timeout)} />
           <DI label="Worker Pool" value={fmtNum(data.rejected_worker_pool)} />
           <DI label="Memory Budget" value={fmtNum(data.rejected_mem_budget)} />
+          <DI label="Session of Another Login" value={fmtOptional(data.rejected_session_identity)} hint="CONNECTs refused with 0x87 because the client ID's session belongs to another login (auth.bind_session_to_identity). Steady growth: two logins share a client ID, or someone is trying client IDs that are not theirs." />
         </Grid>
-        <p className="text-xs text-gray-400 mt-2">The headline <em>Rejected</em> total above excludes <span className="font-mono">Memory Budget</span> (the broker's deprecated umbrella counter predates it); this breakdown is complete.</p>
+        <p className="text-xs text-gray-400 mt-2">The headline <em>Rejected</em> total above excludes <span className="font-mono">Memory Budget</span> and <span className="font-mono">Session of Another Login</span> (the broker's deprecated umbrella counter predates them); this breakdown is complete.</p>
       </Section>
       {data.connack_rejected_by_reason && Object.keys(data.connack_rejected_by_reason).length > 0 && (
         <Section title="CONNACK Rejections by Reason Code">
@@ -590,6 +591,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Webhook Denied" value={fmtNum(data.auth_fail_webhook_denied)} />
           <DI label="Webhook Unavailable" value={fmtNum(data.auth_fail_webhook_unavailable)} />
           <DI label="Other" value={fmtNum(data.auth_fail_other)} />
+          <DI label="No Topic Claims" value={fmtOptional(data.auth_fail_no_topic_claims)} hint="OAuth2 tokens refused with 0x87 because they list no topics to publish or subscribe to, and auth.oauth2.default_acl is deny. Add the topic claims at the identity provider, or set default_acl to allow." />
           <DI label="Refused Without Error" value={fmtOptional(data.auth_fail_refused_without_error)} hint="An authenticator refused a client without returning an error; no built-in one does." />
           <DI label="SCRAM Sessions Active" value={fmtNum(data.scram_sessions_active)} />
           <CounterDI

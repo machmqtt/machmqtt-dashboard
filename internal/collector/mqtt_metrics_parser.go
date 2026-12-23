@@ -140,6 +140,8 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 				m.RejectedMemBudget = parseInt(value)
 			case "license":
 				m.RejectedLicense = parseInt(value)
+			case "session_identity":
+				m.RejectedSessionIdentity = optionalInt(value)
 			case "per_ip_conns":
 				m.RejectedPerIPConns = parseInt(value)
 			case "per_ip_accept":
@@ -228,6 +230,8 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 				m.AuthFailWebhookDenied = v
 			case "webhook_unavailable":
 				m.AuthFailWebhookUnavailable = v
+			case "no_topic_claims":
+				m.AuthFailNoTopicClaims = optionalInt(value)
 			case "refused_without_error":
 				m.AuthFailRefusedNoError = optionalInt(value)
 			default:
