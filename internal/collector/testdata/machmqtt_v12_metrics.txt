@@ -177,7 +177,7 @@ machmqtt_will_retry_pending 1442
 # TYPE machmqtt_will_persist_failed_total counter
 machmqtt_will_persist_failed_total{reason="write_failed"} 2114
 machmqtt_will_persist_failed_total{reason="queue_full"} 2121
-# HELP machmqtt_will_stale_clear_total Post-CONNACK stale-will KV clears by outcome. issued: a KV delete was performed to clear an entry a PRIOR session may have left. skipped: a gate declined to issue it. In NATS KV a delete on a missing key still writes a tombstone, so issued is the real cost whether or not anything was cleared — at the 50k-connects-per-minute target this is the dominant will-path write. A high issued rate with connections that rarely set a Will is the signal #248 is about.
+# HELP machmqtt_will_stale_clear_total CONNECTs without a Will, by whether a stored Will of an earlier connection had to be claimed. issued: one was found and claimed, which writes to the wills bucket. skipped: none was found and nothing was written.
 # TYPE machmqtt_will_stale_clear_total counter
 machmqtt_will_stale_clear_total{outcome="issued"} 30014
 machmqtt_will_stale_clear_total{outcome="skipped"} 30015
@@ -243,7 +243,7 @@ machmqtt_bridge_consumer_reattach_total{result="reattached"} 1778
 machmqtt_bridge_consumer_reattach_total{result="force_disconnected"} 1785
 machmqtt_bridge_consumer_reattach_total{result="push_force_disconnected"} 1792
 machmqtt_bridge_consumer_reattach_total{result="core_shared_force_disconnected"} 30044
-# HELP machmqtt_bridge_rebuilds_degraded_total Rebuilds where JetStream was unavailable; consumer re-attach skipped (clients remain connected in QoS-0-only mode until a non-degraded rebuild occurs).
+# HELP machmqtt_bridge_rebuilds_degraded_total Rebuilds where JetStream was unavailable: the consumers were not re-attached then, but when JetStream was usable again. Clients stayed connected.
 # TYPE machmqtt_bridge_rebuilds_degraded_total counter
 machmqtt_bridge_rebuilds_degraded_total 1771
 # HELP machmqtt_panics_recovered_total Panics caught and logged by long-lived goroutine recovery wrappers.
@@ -331,7 +331,7 @@ machmqtt_qos2_client_send_failed_total 1575
 # HELP machmqtt_qos2_sync_persist_failed_total qos2_sync_persist binding writes that failed (message NOT sent — no duplicate risk; JetStream redelivers after AckWait and the fresh path retries).
 # TYPE machmqtt_qos2_sync_persist_failed_total counter
 machmqtt_qos2_sync_persist_failed_total 1582
-# HELP machmqtt_server_publish_dropped_total Inbound QoS 1/2 PUBLISH dropped due to non-transient NATS publish error (client received QuotaExceeded PUBACK).
+# HELP machmqtt_server_publish_dropped_total Inbound QoS 1/2 PUBLISH refused for a non-transient NATS error. QoS 1 counts JetStream refusals (PUBACK 0x97); QoS 2 counts every non-transient store failure (PUBREC 0x97, or 0x80 for a JetStream refusal).
 # TYPE machmqtt_server_publish_dropped_total counter
 machmqtt_server_publish_dropped_total 1589
 # HELP machmqtt_messages_dead_lettered_total Poison QoS 1/2 messages moved to the dead-letter stream after repeated genuine delivery failures.
@@ -662,7 +662,7 @@ machmqtt_license_heartbeat_publish_failures_total 88
 machmqtt_license_capability_lapsed{capability="clustering"} 0
 machmqtt_license_capability_lapsed{capability="per_client_jwt"} 1
 machmqtt_license_capability_lapsed{capability="audit_file"} 0
-# HELP machmqtt_audit_write_failures_total Audit-record writes rejected by the underlying writer (primary log or dedicated audit file). Audit writes never propagate errors, so a non-zero value is the only signal that audit records are being lost — check disk space and the audit-file path.
+# HELP machmqtt_audit_write_failures_total Audit records lost to a failed write, on the primary log or the dedicated audit file (lost in both: counted twice). Audit writes never propagate errors; the broker also warns on stderr. Check disk space and the audit-file path.
 # TYPE machmqtt_audit_write_failures_total counter
 machmqtt_audit_write_failures_total 1708
 # HELP machmqtt_auth_webhook_requests_total Outbound HTTP attempts to the auth webhook (a retried call counts as two attempts; max-inflight rejections are not attempts). Compare rate() against machmqtt_connections_total to gauge per-CONNECT webhook cost.

@@ -78,6 +78,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   called by this module.
 
 ### Added
+- **A broker that has fenced itself is shown as such (MachMQTT v1.3.0).** The overview
+  and bridge detail pages carry a red *Fenced* badge, and the detail page shows the
+  fence state and how often the broker has fenced. The fixture follows the broker's
+  help texts.
 - **NATS limit metrics from MachMQTT v1.2.1.** The bridge detail page shows whether
   the connected NATS server meets the broker's minimum version (an amber
   *Unsupported* chip when it does not: the broker keeps serving) and each
