@@ -724,6 +724,13 @@ func TestMQTTSubscriberReadyStateFromPush(t *testing.T) {
 		return st != nil && st.JetStreamDegraded && !st.Ready && !st.Draining
 	}, "JetStreamDegraded=true, Ready=false, Draining=false")
 
+	// A fenced broker.
+	publish(BridgeMetricsMsg{V: 1, InstanceName: "fenced", ReadyState: "fenced"})
+	waitForBridgeState(t, sub, "fenced", func(inst MQTTBridgeInstance) bool {
+		st := inst.Status
+		return st != nil && st.Fenced && !st.Ready && !st.Draining
+	}, "Fenced=true, Ready=false, Draining=false")
+
 	// An explicitly ready broker.
 	publish(BridgeMetricsMsg{
 		V: 1, InstanceName: "ready", ReadyState: "ready",

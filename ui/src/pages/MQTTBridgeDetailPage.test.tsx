@@ -415,7 +415,8 @@ describe('MQTTBridgeDetailPage', () => {
     ['shared_groups_ended', 'Shared Groups Ended'],
   ].flatMap(([key, label]) => [[key, label, 9, '9'], [key, label, undefined, '—']] as const))('renders the informational counter %s (%s) = %s without a tone', async (key, label, count, shown) => {
     await openMetricsTab({ [key]: count })
-    const row = (await screen.findByText(label)).parentElement!
+    // The row's own label: a footnote may name the same counter.
+    const row = (await screen.findByText(label, { selector: 'div' })).parentElement!
     expect(within(row).getByText(shown)).toBeInTheDocument()
     expect(row.querySelector('[class*="amber"], [class*="red"]')).toBeNull()
   })
@@ -472,7 +473,7 @@ describe('MQTTBridgeDetailPage', () => {
     ['absent', undefined, 1000, true],
     ['absent', undefined, 2_000_000, false],
   ] as const)('assumes the default max payload when it is %s (%s), headroom %s', async (_arm, maxPayload, headroom, flagged) => {
-    await openMetricsTab({ msg_stream_headroom_bytes: headroom }, { connection: { ...nats.connection, max_payload: maxPayload } })
+    await openMetricsTab({ msg_stream_headroom_bytes: headroom }, { ...nats, connection: { ...nats.connection, max_payload: maxPayload } })
     const value = (await screen.findByText('Message Stream Headroom')).nextElementSibling!
     expect(/critical:/.test(value.textContent ?? '')).toBe(flagged)
   })

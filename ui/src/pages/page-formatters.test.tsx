@@ -27,6 +27,16 @@ function renderRoute(element: React.ReactNode, path = '/', pattern = '*') {
   return render(<MemoryRouter initialEntries={[path]}><Routes><Route path={pattern} element={element} /></Routes></MemoryRouter>)
 }
 
+// A discovered bridge as the overview lists it, in the given readiness state.
+function bridge(state: Record<string, unknown>) {
+  return {
+    ip: '127.0.0.1', server_id: 's1', server_name: 'n1', configured_name: 'b1', admin_url: '',
+    reachable: true, pool_connections: 0, total_subs: 0, total_in_msgs: 0, total_out_msgs: 0,
+    total_in_bytes: 0, total_out_bytes: 0, in_msgs_rate: 0.25, out_msgs_rate: 0,
+    in_bytes_rate: 2, out_bytes_rate: 2_000_000_000, status: { connections: 0, ...state },
+  }
+}
+
 describe('page-provided metric formatters', () => {
   beforeEach(() => {
     formatted.length = 0
@@ -57,15 +67,22 @@ describe('page-provided metric formatters', () => {
     expect(formatted).toEqual(expect.arrayContaining(['0 B', '2 B', '2.0 KB', '2.0 MB', '2.0 GB', '0.25']))
   })
 
+  it.each([
+    ['fenced', { ready: false, fenced: true }, 'Fenced', 'Not Ready'],
+    ['not ready for no named reason', { ready: false }, 'Not Ready', 'Fenced'],
+  ])('badges a bridge that is %s', async (_arm, state, shown, absent) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => String(input).endsWith('/mqtt/bridges')
+      ? json({ bridges: [bridge({ nats_connected: false, ...state })] })
+      : json({}))
+    renderRoute(<MQTTOverviewPage />)
+    expect(await screen.findByText(shown)).toBeInTheDocument()
+    expect(screen.queryByText(absent)).toBeNull()
+  })
+
   it('exercises MQTT overview and bridge diagnostic formatter ranges', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)
-      if (url.endsWith('/mqtt/bridges')) return json({ bridges: [{
-        ip: '127.0.0.1', server_id: 's1', server_name: 'n1', configured_name: 'b1', admin_url: '',
-        reachable: true, pool_connections: 0, total_subs: 0, total_in_msgs: 0, total_out_msgs: 0,
-        total_in_bytes: 0, total_out_bytes: 0, in_msgs_rate: 0.25, out_msgs_rate: 0,
-        in_bytes_rate: 2, out_bytes_rate: 2_000_000_000, status: { ready: true, nats_connected: true, connections: 0 },
-      }] })
+      if (url.endsWith('/mqtt/bridges')) return json({ bridges: [bridge({ ready: true, nats_connected: true })] })
       if (url.endsWith('/diag')) return json({ connection: {}, streams: [], kv_buckets: [] })
       if (url.endsWith('/metrics')) return json({ connections_active: 0, msgs_recv_qos0: 0, msgs_recv_qos1: 0, msgs_recv_qos2: 0 })
       if (url.endsWith('/pool')) return json({ size: 0, slots: [] })
