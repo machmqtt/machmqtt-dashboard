@@ -42,7 +42,7 @@ type BridgeMetricsMsg struct {
 	Version      string    `json:"version,omitempty"`
 	Drained      bool      `json:"drained,omitempty"`
 	// ReadyState is the broker's /readyz state string ("ready", "draining",
-	// "jetstream-degraded", "not ready") on the push path, so both paths render
+	// "jetstream-degraded", "fenced", "not ready") on the push path, so both paths render
 	// identical states. Empty on brokers that predate the field, in which case
 	// readiness falls back to being derived from the NATS link and drained.
 	ReadyState string `json:"ready_state,omitempty"`

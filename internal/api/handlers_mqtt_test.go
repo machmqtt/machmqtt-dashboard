@@ -2,9 +2,11 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -384,38 +386,34 @@ func TestHandleMQTTReadyz(t *testing.T) {
 		}
 	})
 
-	t.Run("jetstream degraded", func(t *testing.T) {
-		ok := okBridgeHandler(bridgeConfig{})
-		bSrv := bridgeMock(t, func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/readyz" {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusServiceUnavailable)
-				_, _ = w.Write([]byte(`{"status":"jetstream-degraded","nats_connected":true,"jetstream_ready":false}`))
-				return
-			}
-			ok(w, r)
-		})
-		srv, _, token, id := polledServer(t, natsMockConfig{},
-			withBridges(config.MQTTBridge{Name: "b1", URL: bSrv.URL}))
+	// The states that answer 503, with the one flag each must raise.
+	for state, flag := range map[string]string{"jetstream-degraded": "jetstream_degraded", "fenced": "fenced"} {
+		t.Run(state, func(t *testing.T) {
+			ok := okBridgeHandler(bridgeConfig{})
+			bSrv := bridgeMock(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/readyz" {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusServiceUnavailable)
+					_, _ = fmt.Fprintf(w, `{"status":%q,"nats_connected":true}`, state)
+					return
+				}
+				ok(w, r)
+			})
+			srv, _, token, id := polledServer(t, natsMockConfig{},
+				withBridges(config.MQTTBridge{Name: "b1", URL: bSrv.URL}))
 
-		w := do(t, srv, "GET", mqttPath(id, "b1", "/readyz"), token, "")
-		if w.Code != http.StatusOK {
-			t.Fatalf("status = %d, body=%s", w.Code, w.Body.String())
-		}
-		m := decodeJSON(t, w)
-		if m["available"] != true {
-			t.Errorf("available = %v, want true", m["available"])
-		}
-		if m["jetstream_degraded"] != true {
-			t.Errorf("jetstream_degraded = %v, want true", m["jetstream_degraded"])
-		}
-		if m["ready"] != false || m["draining"] != false {
-			t.Errorf("got %v, want ready=false draining=false", m)
-		}
-		if m["status"] != "jetstream-degraded" {
-			t.Errorf("status = %v, want jetstream-degraded", m["status"])
-		}
-	})
+			w := do(t, srv, "GET", mqttPath(id, "b1", "/readyz"), token, "")
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, body=%s", w.Code, w.Body.String())
+			}
+			want := map[string]any{"available": true, "status": state, "nats_connected": true,
+				"ready": false, "draining": false, "jetstream_degraded": false, "fenced": false}
+			want[flag] = true
+			if m := decodeJSON(t, w); !reflect.DeepEqual(m, want) {
+				t.Errorf("got %v, want %v", m, want)
+			}
+		})
+	}
 
 	t.Run("bridge not found", func(t *testing.T) {
 		srv, token, id := bridgeServerWith(t, bridgeConfig{})

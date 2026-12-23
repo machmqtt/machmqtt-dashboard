@@ -4,6 +4,7 @@ import { useParams, Link } from 'react-router'
 import { useStore } from '../store/store'
 import { TableSkeleton } from '../components/Skeleton'
 import { ArrowLeft } from 'lucide-react'
+import { FencedBadge } from '../components/FencedBadge'
 import { TimeSeriesChart, type LineDef } from '../components/TimeSeriesChart'
 import { TimeRangeSelector } from '../components/TimeRangeSelector'
 import { useMetrics } from '../hooks/useMetrics'
@@ -171,11 +172,8 @@ export function MQTTBridgeDetailPage({ role }: { role?: string }) {
             JS Degraded
           </span>
         )}
-        {readyz?.fenced && (
-          <span className="text-xs font-medium text-red-700 bg-red-100 dark:bg-red-900/40 dark:text-red-300 rounded px-2 py-0.5" title="Cut off from the other brokers: it has disconnected its clients and refuses new ones until NATS is back">
-            Fenced
-          </span>
-        )}
+        {/* A bridge without an admin URL has no /readyz here, only what it pushes. */}
+        {(readyz?.fenced || metrics?.self_fenced === 1) && <FencedBadge />}
       </div>
 
       {loadError && (
@@ -931,7 +929,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             hint="How long the most recent post-rebuild consumer re-attach sweep took. Rebuilds are rare, so only the last one is reported."
           />
         </Grid>
-        <p className="text-xs text-gray-400 mt-2">These are broker-sampled metrics. The bridge's authoritative readiness — ready, draining or JetStream-degraded — is the badge at the top of this page, which comes from <span className="font-mono">/readyz</span> or the push envelope rather than from this snapshot.</p>
+        <p className="text-xs text-gray-400 mt-2">These are broker-sampled metrics. The bridge's authoritative readiness — ready, draining, JetStream-degraded or fenced — is the badge at the top of this page, which comes from <span className="font-mono">/readyz</span> or the push envelope rather than from this snapshot.</p>
       </Section>
       {data.nats_stream_max_consumers && Object.keys(data.nats_stream_max_consumers).length > 0 && (
         <Section title="JetStream Consumer Limits by Stream">

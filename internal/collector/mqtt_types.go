@@ -3,7 +3,7 @@ package collector
 import "time"
 
 // MQTTBridgeStatus is the aggregated status of one MQTT bridge instance.
-// Ready, Draining and JetStreamDegraded are mutually exclusive: they mirror the
+// Ready, Draining, JetStreamDegraded and Fenced are mutually exclusive: they mirror the
 // bridge's /readyz status string, which reports exactly one state per response.
 // A bridge that answers /readyz at all is reachable, whatever the state — only a
 // transport failure or an unexpected HTTP status sets Error.
@@ -1002,8 +1002,8 @@ type MQTTLicense struct {
 // readiness only; it carries no connection count (that comes from the metrics
 // snapshot in FetchStatus).
 //
-// Status is one of "ready" (HTTP 200), "draining", "jetstream-degraded" or
-// "not ready" (all HTTP 503) — the non-ready bodies are the state itself, so
+// Status is one of "ready" (HTTP 200), "draining", "jetstream-degraded",
+// "fenced" or "not ready" (all HTTP 503) — the non-ready bodies are the state itself, so
 // FetchReadyz decodes them instead of failing (see fetchAccepting).
 type MQTTReadyz struct {
 	Status        string `json:"status"`

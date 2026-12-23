@@ -115,6 +115,18 @@ async function openMetricsTab(snapshot: Record<string, unknown>, natsDiag: unkno
 describe('MQTTBridgeDetailPage', () => {
   beforeEach(() => useStore.setState({ activeEnv: 'prod', toasts: [] }))
 
+  it('shows a bridge that only pushes its metrics as fenced', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      if (url.includes('/metrics/mqtt')) return json({ points: [] })
+      if (url.endsWith('/metrics')) return json({ ...metrics, self_fenced: 1 })
+      return json({ available: false })
+    })
+
+    renderPage()
+    expect(await screen.findByText('Fenced')).toBeInTheDocument()
+  })
+
   it('renders every rich diagnostic tab and performs cluster/admin operations', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input)

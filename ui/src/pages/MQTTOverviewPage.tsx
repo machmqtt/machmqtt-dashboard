@@ -4,6 +4,7 @@ import { useStore } from '../store/store'
 import { CardSkeleton, TableSkeleton } from '../components/Skeleton'
 import { Link } from 'react-router'
 import { Radio } from 'lucide-react'
+import { FencedBadge } from '../components/FencedBadge'
 import { TimeSeriesChart, type LineDef } from '../components/TimeSeriesChart'
 import { TimeRangeSelector } from '../components/TimeRangeSelector'
 import { useMetrics } from '../hooks/useMetrics'
@@ -272,11 +273,7 @@ export function MQTTOverviewPage() {
                       JS Degraded
                     </span>
                   )}
-                  {s?.fenced && (
-                    <span className="shrink-0 text-xs font-medium text-red-700 bg-red-100 dark:bg-red-900/40 dark:text-red-300 rounded px-2 py-0.5" title="Cut off from the other brokers: it has disconnected its clients and refuses new ones until NATS is back">
-                      Fenced
-                    </span>
-                  )}
+                  {s?.fenced && <FencedBadge />}
                   {/* Reachable but in none of the named states (e.g. still starting,
                       or NATS down): label it rather than leaving only a yellow dot. */}
                   {b.reachable && s && !s.ready && !s.draining && !s.jetstream_degraded && !s.fenced && (
