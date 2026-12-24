@@ -22,27 +22,35 @@ const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSY
 for (const name of ['GIT_DIFF_OPTS', 'GIT_EXTERNAL_DIFF', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT']) delete gitEnv[name]
 const git = (...args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', env: gitEnv, maxBuffer: 1 << 27 })
 
-const isSource = (file) => /\.tsx?$/.test(file) && !exclusions.some(({ glob }) => matchesGlob(file, glob))
+// whyNotJudged says why a changed file has no lines to mutate, or nothing for source.
+function whyNotJudged(file) {
+  const exclusion = exclusions.find(({ glob }) => matchesGlob(file, glob))
+  if (exclusion) return `excluded: ${exclusion.reason}`
+  if (!/\.tsx?$/.test(file)) return 'not TypeScript'
+}
 
 // changedLines maps each changed source file to its [first, last] line ranges, as
-// the working tree has them: that is what stryker reads.
+// the working tree has them: that is what stryker reads. Every changed file left
+// out of the map is named, so that none goes missing silently.
 function changedLines(base) {
   const changed = new Map()
   const add = (file, first, count) => {
-    if (count > 0 && isSource(file)) changed.set(file, [...(changed.get(file) ?? []), [first, first + count - 1]])
+    if (count > 0 && !whyNotJudged(file)) changed.set(file, [...(changed.get(file) ?? []), [first, first + count - 1]])
   }
-  const diff = git('diff', '-U0', '--inter-hunk-context=0', '--no-ext-diff', '--no-color', '--no-renames',
-    '--src-prefix=a/', '--dst-prefix=b/', '--relative', base, '--', 'src')
+  const diffOf = (...format) => git('diff', ...format, '--no-ext-diff', '--no-color', '--no-renames', '--relative', base, '--', 'src')
+  const diff = diffOf('-U0', '--inter-hunk-context=0', '--src-prefix=a/', '--dst-prefix=b/')
   let file
   for (const line of diff.split('\n')) {
     if (line.startsWith('+++ ')) file = line.slice('+++ b/'.length)
     const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line)
     if (hunk) add(file, Number(hunk[1]), Number(hunk[2] ?? 1))
   }
-  for (const untracked of git('ls-files', '--others', '--exclude-standard', '--', 'src').split('\n').filter(Boolean)) {
-    add(untracked, 1, readFileSync(untracked, 'utf8').replace(/\n$/, '').split('\n').length)
-  }
-  return changed
+  const untracked = git('ls-files', '--others', '--exclude-standard', '--', 'src').split('\n').filter(Boolean)
+  for (const name of untracked) add(name, 1, readFileSync(name, 'utf8').replace(/\n$/, '').split('\n').length)
+  const skipped = [...diffOf('--name-only').split('\n').filter(Boolean), ...untracked]
+    .filter((name) => !changed.has(name))
+    .map((name) => `${name} (${whyNotJudged(name) ?? 'only deletions'})`)
+  return { changed, skipped }
 }
 
 // judged reports whether a mutant at these 1-based lines is evidence about the change.
@@ -66,7 +74,8 @@ async function expectedMutants(changed) {
     const file = [...changed.keys()].find((name) => resolve(name) === mutant.fileName)
     const start = oneBased(mutant.location.start)
     const end = oneBased(mutant.location.end)
-    return judged(changed.get(file), mutant.mutatorName, start.line, end.line) ? [{ file, mutatorName: mutant.mutatorName, start, end }] : []
+    if (!judged(changed.get(file), mutant.mutatorName, start.line, end.line)) return []
+    return [{ file, mutatorName: mutant.mutatorName, start, end, excluded: mutant.status === 'Ignored' ? mutant.statusReason : undefined }]
   })
 }
 
@@ -94,11 +103,16 @@ function notApplicable(why) {
 
 async function main() {
   const base = git('merge-base', 'HEAD', process.env.MUTATION_BASE || 'origin/dev').trim()
-  const changed = changedLines(base)
-  if (changed.size === 0) return notApplicable(`no changed UI source since ${base}`)
+  const { changed, skipped } = changedLines(base)
+  for (const what of skipped) console.log(`not judged: ${what}`)
+  if (changed.size === 0) return notApplicable(`no changed UI source lines to judge since ${base}`)
   for (const [file, ranges] of changed) console.log(`changed: ${file} ${ranges.map((r) => r.join('-')).join(' ')}`)
 
-  const expected = await expectedMutants(changed)
+  const found = await expectedMutants(changed)
+  for (const m of found.filter((m) => m.excluded)) console.log(`not judged (${m.excluded}): ${key(m.file, m.mutatorName, m.start, m.end)}`)
+  // Excluded mutants are dropped here: stryker refuses a run over them alone when
+  // no test reaches the file.
+  const expected = found.filter((m) => !m.excluded)
   if (expected.length === 0) return notApplicable(`no mutable code on the changed lines since ${base}`)
 
   const report = runStryker(expected)

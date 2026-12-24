@@ -59,10 +59,13 @@ case_() {
   fi
 }
 
+case_ 'a change of excluded mutants only is not applicable' 0 'NOT APPLICABLE: no mutable code' \
+  "echo \"export const tone = 'amber'\" > src/utils/lit.ts" "$(stub_stryker 'exit 2')"
 print_config="$(stub_stryker 'cat "$2"; exit 3')"
 case_ 'no change is not applicable' 0 'NOT APPLICABLE: no changed UI source' ':'
 case_ 'a test-only change is not applicable' 0 'NOT APPLICABLE: no changed UI source' "echo '// x' >> $page_test"
-case_ 'a deletion alone is not applicable' 0 'NOT APPLICABLE: no changed UI source' "sed -i 1d src/utils/gateProbe.ts"
+case_ 'a deletion alone is named and not judged' 0 'not judged: src/utils/gateProbe\.ts \(only deletions\)' "sed -i 1d src/utils/gateProbe.ts"
+case_ 'an excluded file is named with its reason' 0 'not judged: src/main\.tsx \(excluded: bootstrap' "echo '// x' >> src/main.tsx"
 case_ 'a change with no mutable code is not applicable' 0 'NOT APPLICABLE: no mutable code' "echo 'export type Probe = number' >> src/utils/gateProbe.ts"
 case_ 'an unknown base fails' 1 'gate FAILED' ':' '' no-such-ref
 case_ 'an expression changed on a later line is judged from where it starts' 1 'gateProbe\.ts:1:[0-9]+-4:[0-9]+' \

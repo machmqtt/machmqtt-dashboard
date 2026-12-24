@@ -149,7 +149,7 @@ To verify that the tests detect injected behavioral faults, run:
 make test-mutation
 ```
 
-Both gates mutate what a branch changed. The Go gate takes its baseline from `GREMLINS_DIFF`. The frontend gate diffs `ui/src` from the merge base with `MUTATION_BASE` (default `origin/dev`), judges every mutant that touches a changed line, and reports `NOT APPLICABLE` when there is none; files it leaves out are listed with their reason in `ui/source-exclusions.json`. A block that is only partly changed is not judged, and string literals are not mutated.
+Both gates mutate what a branch changed. The Go gate takes its baseline from `GREMLINS_DIFF`. The frontend gate diffs `ui/src` from the merge base with `MUTATION_BASE` (default `origin/dev`), judges every mutant that touches a changed line, and reports `NOT APPLICABLE` when there is none. It names every changed file it leaves out, with the reason: the exclusions of `ui/source-exclusions.json`, tests, type declarations, and files that only lost lines. Deletions, a block that is only partly changed, and string literals are not judged.
 
 Before a release also run the whole-file suite over the authentication, authorization, networking, state, WebSocket, password-rotation and user-administration files, which takes about 20 minutes:
 
