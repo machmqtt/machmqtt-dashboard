@@ -19,9 +19,10 @@ const MAX_TIMED_OUT_PCT = Number(readFileSync('../scripts/mutation-max-timed-out
 const REPORT = 'reports/mutation/mutation-changed.json'
 const RUN_CONFIG = 'stryker.changed.json'
 
-// The caller's git settings must not decide which lines count as changed.
+// The caller's git settings must not decide which lines count as changed, nor a
+// hook's GIT_DIR which repository is read.
 const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
-for (const name of ['GIT_DIFF_OPTS', 'GIT_EXTERNAL_DIFF', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT']) delete gitEnv[name]
+for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_DIFF_OPTS', 'GIT_EXTERNAL_DIFF', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT']) delete gitEnv[name]
 const git = (...args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', env: gitEnv, maxBuffer: 1 << 27 })
 
 // whyNotJudged says why a changed file has no lines to mutate, or nothing for source.
@@ -41,15 +42,20 @@ function changedLines(base) {
   }
   const diffOf = (...format) => git('diff', ...format, '--no-ext-diff', '--no-color', '--no-renames', '--relative', base, '--', 'src')
   const diff = diffOf('-U0', '--inter-hunk-context=0', '--src-prefix=a/', '--dst-prefix=b/')
+  const names = diffOf('--name-only').split('\n').filter(Boolean)
   let file
   for (const line of diff.split('\n')) {
-    if (line.startsWith('+++ ')) file = line.slice('+++ b/'.length)
+    // git ends the line with a tab when the name has a space.
+    if (line.startsWith('+++ ')) file = line.slice('+++ b/'.length).replace(/\t$/, '')
     const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line)
-    if (hunk) add(file, Number(hunk[1]), Number(hunk[2] ?? 1))
+    if (!hunk) continue
+    const count = Number(hunk[2] ?? 1)
+    if (count > 0 && !names.includes(file)) throw new Error(`cannot map the added lines of ${file} to a changed file`)
+    add(file, Number(hunk[1]), count)
   }
   const untracked = git('ls-files', '--others', '--exclude-standard', '--', 'src').split('\n').filter(Boolean)
   for (const name of untracked) add(name, 1, readFileSync(name, 'utf8').replace(/\n$/, '').split('\n').length)
-  const skipped = [...diffOf('--name-only').split('\n').filter(Boolean), ...untracked]
+  const skipped = [...names, ...untracked]
     .filter((name) => !changed.has(name))
     .map((name) => `${name} (${whyNotJudged(name) ?? 'only deletions'})`)
   return { changed, skipped }
@@ -122,11 +128,12 @@ async function main() {
     Object.entries(report.files).flatMap(([file, { mutants }]) =>
       mutants.map((m) => ({ ...m, where: key(file, m.mutatorName, m.location.start, m.location.end) }))),
     (m) => m.where)
-  const keys = new Set(expected.map((m) => key(m.file, m.mutatorName, m.start, m.end)))
-  const missing = [...keys].filter((k) => !results.has(k))
+  // Two mutants can share a place and a mutator, so count them.
+  const wanted = Map.groupBy(expected, (m) => key(m.file, m.mutatorName, m.start, m.end))
+  const missing = [...wanted].filter(([k, mutants]) => (results.get(k)?.length ?? 0) < mutants.length).map(([k]) => k)
   if (missing.length) throw new Error(`stryker's report lacks mutants of the changed lines, so the ranges went wrong:\n${missing.join('\n')}`)
 
-  const mine = [...keys].flatMap((k) => results.get(k))
+  const mine = [...wanted.keys()].flatMap((k) => results.get(k))
   const of = (...statuses) => mine.filter((m) => statuses.includes(m.status))
   const detected = of('Killed', 'Timeout').length
   const undetected = of('Survived', 'NoCoverage')
@@ -135,7 +142,11 @@ async function main() {
     `no_coverage=${of('NoCoverage').length} ignored=${of('Ignored').length} other=${mine.length - tested - of('Ignored').length}`)
   for (const m of undetected) console.log(`${m.status}: ${m.where} -> ${m.replacement}`)
   for (const m of of('Ignored')) console.log(`not judged (${m.statusReason}): ${m.where}`)
-  if (tested === 0) return notApplicable(`none of the ${mine.length} changed-line mutants can be judged by a test`)
+  if (tested === 0) {
+    // Ignored is stryker's own choice (ignoreStatic); anything else is a run that broke.
+    if (of('Ignored').length === mine.length) return notApplicable(`stryker ignores all ${mine.length} changed-line mutants`)
+    throw new Error(`none of the ${mine.length} changed-line mutants could be judged`)
+  }
 
   // A mutant that hangs a test was detected, but a busy machine times out real
   // survivors too. Over the cap the run proves neither.

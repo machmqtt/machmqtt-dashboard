@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# A git hook exports GIT_DIR and friends. With them set, every git command in a
+# temporary directory works on the repository being pushed instead.
+unset $(git rev-parse --local-env-vars)
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Gremlins only mutates lines that differ from the baseline. Defaulting to HEAD
 # makes a clean checkout produce an empty diff, so the run would mutate nothing

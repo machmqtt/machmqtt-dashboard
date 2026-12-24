@@ -7,6 +7,10 @@
 
 set -euo pipefail
 
+# A git hook exports GIT_DIR and friends. With them set, every git command in a
+# temporary directory works on the repository being pushed instead.
+unset $(git rev-parse --local-env-vars)
+
 cd "$(git rev-parse --show-toplevel)"
 
 GO="${GO:-go}"

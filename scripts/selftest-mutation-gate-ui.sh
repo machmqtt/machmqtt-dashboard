@@ -3,6 +3,10 @@
 # changed and can fail. Runs on a throwaway copy of ui/; needs ui/node_modules.
 set -euo pipefail
 
+# A git hook exports GIT_DIR and friends. With them set, every git command in a
+# temporary directory works on the repository being pushed instead.
+unset $(git rev-parse --local-env-vars)
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 toy="$(mktemp -d)"
 stub="$(mktemp -d)" # outside the toy repo, which each case wipes with git clean
@@ -19,6 +23,7 @@ cp "$repo_root/scripts/mutation-max-timed-out-pct" "$toy/scripts/"
 ln -s "$repo_root/ui/node_modules" "$toy/ui/node_modules"
 printf 'ui/node_modules\nui/reports/\nui/.stryker-tmp/\n' > "$toy/.gitignore"
 # Code with an expression and a block over several lines, for the selection cases.
+mkdir -p "$toy/ui/src/utils"
 cat > "$toy/ui/src/utils/gateProbe.ts" <<'TS'
 export const pick = (x: number) =>
   x > 0
@@ -30,10 +35,14 @@ export function block(x: number) {
   return y
 }
 TS
+# Names git writes differently in a diff: a space, and a quote it has to escape.
+echo 'export const spaced = 1 > 0' > "$toy/ui/src/utils/gate probe.ts"
+echo 'export const quoted = 1 > 0' > "$toy/ui/src/utils/gate\"probe.ts"
 git -C "$toy" init -q
 git -C "$toy" add -A
 git -C "$toy" -c user.name=t -c user.email=t@invalid commit -qm baseline
 baseline="$(git -C "$toy" rev-parse HEAD)"
+[[ -z "${SELFTEST_SETUP_ONLY:-}" ]] || exit 0
 
 # stub_stryker <body>: stands in for stryker, for cases a real run cannot produce.
 # It is called as `stryker run <config>`.
@@ -51,7 +60,7 @@ case_() {
   git -C "$toy" reset -q --hard "$baseline"
   git -C "$toy" clean -qfd
   (cd "$toy/ui" && eval "$edit")
-  (cd "$toy/ui" && env ${stryker:+STRYKER="$stryker"} MUTATION_BASE="$base" node scripts/mutate-changed.mjs) >"$stub/last.log" 2>&1 || got=$?
+  (cd "$toy/ui" && env ${HOOK_GIT_DIR:+GIT_DIR="$HOOK_GIT_DIR"} ${stryker:+STRYKER="$stryker"} MUTATION_BASE="$base" node scripts/mutate-changed.mjs) >"$stub/last.log" 2>&1 || got=$?
   if [[ "$got" == "$want" ]] && grep -qE -- "$msg" "$stub/last.log" && { [[ -z "$absent" ]] || ! grep -qE -- "$absent" "$stub/last.log"; }; then
     printf 'ok    %s -> exit %s\n' "$name" "$got"
   else
@@ -63,6 +72,34 @@ case_() {
 
 case_ 'a change of excluded mutants only is not applicable' 0 'NOT APPLICABLE: no mutable code' \
   "echo \"export const tone = 'amber'\" > src/utils/lit.ts" "$(stub_stryker 'exit 2')"
+# decoy_repo: a scratch repository to stand for the one a hook points git at. Its
+# state is what decoy_state prints.
+decoy="$stub/decoy"
+git init -q "$decoy"
+mkdir "$decoy/ui"
+echo '{}' > "$decoy/ui/package.json"
+git -C "$decoy" add -A
+git -C "$decoy" -c user.name=t -c user.email=t@invalid commit -qm decoy
+decoy_state() { git -C "$decoy" rev-parse HEAD; git -C "$decoy" status --porcelain; }
+decoy_before="$(decoy_state)"
+# unchanged_ <name>
+unchanged_() {
+  if [[ "$(decoy_state)" == "$decoy_before" ]]; then
+    printf 'ok    %s\n' "$1"
+  else
+    printf 'FAIL  %s: the other repository changed\n' "$1"
+    failed=$((failed + 1))
+  fi
+}
+GIT_DIR="$decoy/.git" SELFTEST_SETUP_ONLY=1 bash "$0"
+unchanged_ 'this selftest started by a hook leaves the pushed repository alone'
+HOOK_GIT_DIR="$decoy/.git" case_ 'the gate run by a hook diffs its own repository' 0 \
+  'not judged: src/utils/gateProbe\.ts \(only deletions\)' "sed -i 1d src/utils/gateProbe.ts"
+case_ 'a changed file with a space in its name is judged' 1 'changed: src/utils/gate probe\.ts 1-1' \
+  "sed -i 's/1 > 0/2 > 1/' 'src/utils/gate probe.ts'" "$(stub_stryker 'exit 2')"
+case_ 'a changed file that cannot be mapped fails' 1 'gate FAILED: cannot map' \
+  "sed -i 's/1 > 0/2 > 1/' 'src/utils/gate\"probe.ts'"
+
 print_config="$(stub_stryker 'cat "$2"; exit 3')"
 case_ 'no change is not applicable' 0 'NOT APPLICABLE: no changed UI source' ':'
 case_ 'a test-only change is not applicable' 0 'NOT APPLICABLE: no changed UI source' "echo '// x' >> $page_test"
@@ -98,8 +135,14 @@ const oneBased = ({ line, column }) => ({ line: line + 1, column: column + 1 })
 const report = { files: Object.fromEntries(files.map((file) => [file, { mutants: [] }])) }
 mutants.forEach((m, i) => report.files[files.find((file) => resolve(file) === m.fileName)].mutants.push({
   mutatorName: m.mutatorName, location: { start: oneBased(m.location.start), end: oneBased(m.location.end) },
-  status: i < Number(process.env.TIMEOUTS) ? 'Timeout' : 'Killed',
+  status: i < Number(process.env.TIMEOUTS ?? 0) ? 'Timeout' : (process.env.STATUS ?? 'Killed'),
 }))
+// DROP_TWINS keeps one of the mutants that share a place and a mutator.
+if (process.env.DROP_TWINS) {
+  for (const entry of Object.values(report.files)) {
+    entry.mutants = [...new Map(entry.mutants.map((m) => [JSON.stringify([m.mutatorName, m.location]), m])).values()]
+  }
+}
 mkdirSync('reports/mutation', { recursive: true })
 writeFileSync(config.jsonReporter.fileName, JSON.stringify(report))
 JS
@@ -116,6 +159,13 @@ timeouts_ 'timeouts at the cap pass' 0 'timeout=2 .*' 18 2
 timeouts_ 'timeouts over the cap are undetermined' 1 'undetermined: 3 of 20 mutants timed out' 18 3
 timeouts_ 'one timeout on a small change passes' 0 'timeout=1 ' 1 1
 timeouts_ 'two of three timed out are undetermined' 1 'undetermined: 2 of 3 mutants timed out' 1 2
+
+STATUS=CompileError case_ 'a run that could judge no mutant fails' 1 'gate FAILED: none of the 4 changed-line mutants could be judged' \
+  "$(sums 2)" "$stub/report.mjs"
+# x > 0 carries two EqualityOperator mutants at one place.
+twins="sed -i 's/x + 1/x > 0/' src/utils/gateProbe.ts"
+case_ 'every twin mutant reported passes' 0 'gate passed' "$twins" "$stub/report.mjs"
+DROP_TWINS=1 case_ 'a report with one of two twin mutants fails' 1 'lacks mutants of the changed lines' "$twins" "$stub/report.mjs"
 
 # Real stryker from here: two functions added to the page, far apart, called by
 # tests that check the answer or ignore it.

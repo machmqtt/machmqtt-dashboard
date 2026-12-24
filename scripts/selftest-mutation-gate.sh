@@ -5,6 +5,10 @@
 # this red instead of quietly bringing back "mutation green" for any tests.
 set -euo pipefail
 
+# A git hook exports GIT_DIR and friends. With them set, every git command in a
+# temporary directory works on the repository being pushed instead.
+unset $(git rev-parse --local-env-vars)
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 toy="$(mktemp -d)"
 stub="$(mktemp -d)" # outside the toy repo, which each case wipes with git clean
@@ -38,6 +42,7 @@ commit_baseline() {
   git -C "$toy" rev-parse HEAD
 }
 baseline="$(commit_baseline)"
+[[ -z "${SELFTEST_SETUP_ONLY:-}" ]] || exit 0
 
 branch='
 func Branch(x int) int {
@@ -85,7 +90,7 @@ case_() {
   printf '%s' "$src" >> "$toy/internal/p/p.go"
   printf '%s' "$tst" >> "$toy/internal/p/p_test.go"
   got=0
-  (cd "$toy" && GREMLINS_TIMEOUT_COEFFICIENT=100 GO="${use_stub:+$stub/go}" GREMLINS_DIFF="$base" bash scripts/test-mutation-go.sh) >"$toy/last.log" 2>&1 || got=$?
+  (cd "$toy" && env ${HOOK_GIT_DIR:+GIT_DIR="$HOOK_GIT_DIR"} GREMLINS_TIMEOUT_COEFFICIENT=100 GO="${use_stub:+$stub/go}" GREMLINS_DIFF="$base" bash scripts/test-mutation-go.sh) >"$toy/last.log" 2>&1 || got=$?
   if [[ "$got" == "$want" ]] && grep -qE -- "$msg" "$toy/last.log"; then
     printf 'ok    %s -> exit %s\n' "$name" "$got"
   else
@@ -94,6 +99,31 @@ case_() {
     failed=$((failed + 1))
   fi
 }
+
+# decoy_repo: a scratch repository to stand for the one a hook points git at. Its
+# state is what decoy_state prints.
+decoy="$stub/decoy"
+git init -q "$decoy"
+mkdir "$decoy/ui"
+echo '{}' > "$decoy/ui/package.json"
+git -C "$decoy" add -A
+git -C "$decoy" -c user.name=t -c user.email=t@invalid commit -qm decoy
+decoy_state() { git -C "$decoy" rev-parse HEAD; git -C "$decoy" status --porcelain; }
+decoy_before="$(decoy_state)"
+# unchanged_ <name>
+unchanged_() {
+  if [[ "$(decoy_state)" == "$decoy_before" ]]; then
+    printf 'ok    %s\n' "$1"
+  else
+    printf 'FAIL  %s: the other repository changed\n' "$1"
+    failed=$((failed + 1))
+  fi
+}
+GIT_DIR="$decoy/.git" SELFTEST_SETUP_ONLY=1 bash "$0"
+unchanged_ 'this selftest started by a hook leaves the pushed repository alone'
+gremlins_prints 'Killed: 8, Lived: 0, Not covered: 0' 'Timed out: 0, Not viable: 0, Skipped: 0'
+HOOK_GIT_DIR="$decoy/.git" case_ 'the gate run by a hook still passes' 0 'killed=8' "$branch" "$asserting" stub
+unchanged_ 'the gate run by a hook leaves the pushed repository alone'
 
 # The control first: without it, the refusals below could all be the toy failing to build.
 case_ 'tests that assert every branch pass' 0 'mutation counts: killed=[1-9].* timeout_coefficient=100' "$branch" "$asserting"

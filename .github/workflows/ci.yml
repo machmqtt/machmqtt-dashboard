@@ -141,15 +141,19 @@ jobs:
         env:
           GREMLINS_DIFF: origin/${{ github.base_ref }}
         run: |
+          set -o pipefail
           bash scripts/selftest-mutation-gate.sh
-          make test-mutation-go
+          make test-mutation-go | tee gate.log
+          if grep -q 'mutation gate not applicable' gate.log; then echo "::notice::Go mutation gate NOT APPLICABLE"; fi
       - name: Frontend mutation gate
         env:
           MUTATION_BASE: origin/${{ github.base_ref }}
         run: |
+          set -o pipefail
           (cd ui && npm ci)
           bash scripts/selftest-mutation-gate-ui.sh
-          make test-mutation-ui
+          make test-mutation-ui | tee gate.log
+          if grep -q 'mutation gate NOT APPLICABLE' gate.log; then echo "::notice::Frontend mutation gate NOT APPLICABLE"; fi
       - name: Retain mutation reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
