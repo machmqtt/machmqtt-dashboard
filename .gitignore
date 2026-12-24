@@ -33,6 +33,7 @@ ui/playwright-report/
 ui/test-results/
 ui/.stryker-tmp/
 ui/reports/
+ui/stryker.changed.json
 mutation-reports/
 *.test
 *.prof

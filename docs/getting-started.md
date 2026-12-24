@@ -149,7 +149,13 @@ To verify that the tests detect injected behavioral faults, run:
 make test-mutation
 ```
 
-The Go gate mutation-tests code changed from `GREMLINS_DIFF` (default `HEAD`). Pull-request CI sets that reference to the target branch. The frontend gate exhaustively mutates the authentication, authorization, networking, state, WebSocket, password-rotation, and user-administration surfaces while excluding presentation-only string mutations.
+Both gates mutate what a branch changed. The Go gate takes its baseline from `GREMLINS_DIFF`. The frontend gate diffs `ui/src` from the merge base with `MUTATION_BASE` (default `origin/dev`), judges every mutant that touches a changed line, and reports `NOT APPLICABLE` when there is none; files it leaves out are listed with their reason in `ui/source-exclusions.json`. A block that is only partly changed is not judged, and string literals are not mutated.
+
+Before a release also run the whole-file suite over the authentication, authorization, networking, state, WebSocket, password-rotation and user-administration files, which takes about 20 minutes:
+
+```bash
+make test-mutation-ui-full
+```
 
 For end-to-end testing against real identity-provider software, Docker must be running:
 

@@ -1,0 +1,133 @@
+// The frontend mutation gate: mutate what this branch changed under src/.
+//
+// A mutant is judged when it touches a changed line. A block that is only partly
+// changed is not: emptying a whole component says nothing about one of its lines.
+// The diff starts at the merge base of HEAD and MUTATION_BASE (default origin/dev).
+import { execFileSync, spawnSync } from 'node:child_process'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { matchesGlob, resolve } from 'node:path'
+import { Instrumenter } from '@stryker-mutator/instrumenter'
+
+const exclusions = [
+  ...JSON.parse(readFileSync('source-exclusions.json', 'utf8')),
+  { glob: 'src/**/*.test.{ts,tsx}', reason: 'tests are what judges the mutants' },
+  { glob: 'src/**/*.d.ts', reason: 'declarations only' },
+]
+const config = JSON.parse(readFileSync('stryker.config.json', 'utf8'))
+const REPORT = 'reports/mutation/mutation-changed.json'
+const RUN_CONFIG = 'stryker.changed.json'
+
+// The caller's git settings must not decide which lines count as changed.
+const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+for (const name of ['GIT_DIFF_OPTS', 'GIT_EXTERNAL_DIFF', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT']) delete gitEnv[name]
+const git = (...args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', env: gitEnv, maxBuffer: 1 << 27 })
+
+const isSource = (file) => /\.tsx?$/.test(file) && !exclusions.some(({ glob }) => matchesGlob(file, glob))
+
+// changedLines maps each changed source file to its [first, last] line ranges, as
+// the working tree has them: that is what stryker reads.
+function changedLines(base) {
+  const changed = new Map()
+  const add = (file, first, count) => {
+    if (count > 0 && isSource(file)) changed.set(file, [...(changed.get(file) ?? []), [first, first + count - 1]])
+  }
+  const diff = git('diff', '-U0', '--inter-hunk-context=0', '--no-ext-diff', '--no-color', '--no-renames',
+    '--src-prefix=a/', '--dst-prefix=b/', '--relative', base, '--', 'src')
+  let file
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('+++ ')) file = line.slice('+++ b/'.length)
+    const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line)
+    if (hunk) add(file, Number(hunk[1]), Number(hunk[2] ?? 1))
+  }
+  for (const untracked of git('ls-files', '--others', '--exclude-standard', '--', 'src').split('\n').filter(Boolean)) {
+    add(untracked, 1, readFileSync(untracked, 'utf8').replace(/\n$/, '').split('\n').length)
+  }
+  return changed
+}
+
+// judged reports whether a mutant at these 1-based lines is evidence about the change.
+function judged(ranges, mutatorName, first, last) {
+  if (mutatorName === 'BlockStatement') return ranges.some(([a, b]) => first >= a && last <= b)
+  return ranges.some(([a, b]) => first <= b && last >= a)
+}
+
+const key = (file, mutatorName, start, end) => `${file}:${start.line}:${start.column}-${end.line}:${end.column} ${mutatorName}`
+
+// expectedMutants asks stryker's own instrumenter which mutants the changed lines
+// carry, before any test runs, with 1-based lines and columns as the report has them.
+async function expectedMutants(changed) {
+  const quiet = () => {}
+  const off = () => false
+  const logger = { trace: quiet, debug: quiet, info: quiet, warn: quiet, error: quiet, fatal: quiet, isTraceEnabled: off, isDebugEnabled: off, isInfoEnabled: off, isWarnEnabled: off }
+  const files = [...changed.keys()].map((file) => ({ name: resolve(file), content: readFileSync(file, 'utf8'), mutate: true }))
+  const { mutants } = await new Instrumenter(logger).instrument(files, { plugins: null, ignorers: [], excludedMutations: config.mutator.excludedMutations })
+  const oneBased = ({ line, column }) => ({ line: line + 1, column: column + 1 })
+  return mutants.flatMap((mutant) => {
+    const file = [...changed.keys()].find((name) => resolve(name) === mutant.fileName)
+    const start = oneBased(mutant.location.start)
+    const end = oneBased(mutant.location.end)
+    return judged(changed.get(file), mutant.mutatorName, start.line, end.line) ? [{ file, mutatorName: mutant.mutatorName, start, end }] : []
+  })
+}
+
+function runStryker(expected) {
+  // One range per mutant: stryker mutates only what lies wholly inside a range.
+  const mutate = [...new Set(expected.map(({ file, start, end }) => `${file}:${start.line}:${start.column - 1}-${end.line}:${end.column - 1}`))]
+  rmSync(REPORT, { force: true })
+  writeFileSync(RUN_CONFIG, JSON.stringify({
+    ...config, mutate, jsonReporter: { fileName: REPORT },
+    // The score is judged below, over the changed lines' mutants only.
+    thresholds: { ...config.thresholds, break: null },
+  }))
+  try {
+    const run = spawnSync(process.env.STRYKER ?? 'node_modules/.bin/stryker', ['run', RUN_CONFIG], { stdio: 'inherit' })
+    if (run.status !== 0) throw new Error(`stryker failed (${run.error?.message ?? `exit ${run.status}`})`)
+    return JSON.parse(readFileSync(REPORT, 'utf8'))
+  } finally {
+    rmSync(RUN_CONFIG, { force: true })
+  }
+}
+
+function notApplicable(why) {
+  console.log(`frontend mutation gate NOT APPLICABLE: ${why}`)
+}
+
+async function main() {
+  const base = git('merge-base', 'HEAD', process.env.MUTATION_BASE || 'origin/dev').trim()
+  const changed = changedLines(base)
+  if (changed.size === 0) return notApplicable(`no changed UI source since ${base}`)
+  for (const [file, ranges] of changed) console.log(`changed: ${file} ${ranges.map((r) => r.join('-')).join(' ')}`)
+
+  const expected = await expectedMutants(changed)
+  if (expected.length === 0) return notApplicable(`no mutable code on the changed lines since ${base}`)
+
+  const report = runStryker(expected)
+  const results = Map.groupBy(
+    Object.entries(report.files).flatMap(([file, { mutants }]) =>
+      mutants.map((m) => ({ ...m, where: key(file, m.mutatorName, m.location.start, m.location.end) }))),
+    (m) => m.where)
+  const keys = new Set(expected.map((m) => key(m.file, m.mutatorName, m.start, m.end)))
+  const missing = [...keys].filter((k) => !results.has(k))
+  if (missing.length) throw new Error(`stryker's report lacks mutants of the changed lines, so the ranges went wrong:\n${missing.join('\n')}`)
+
+  const mine = [...keys].flatMap((k) => results.get(k))
+  const of = (...statuses) => mine.filter((m) => statuses.includes(m.status))
+  const detected = of('Killed', 'Timeout').length
+  const undetected = of('Survived', 'NoCoverage')
+  const tested = detected + undetected.length
+  console.log(`changed-line mutants: killed=${of('Killed').length} timeout=${of('Timeout').length} survived=${of('Survived').length} ` +
+    `no_coverage=${of('NoCoverage').length} ignored=${of('Ignored').length} other=${mine.length - tested - of('Ignored').length}`)
+  for (const m of undetected) console.log(`${m.status}: ${m.where} -> ${m.replacement}`)
+  for (const m of of('Ignored')) console.log(`not judged (${m.statusReason}): ${m.where}`)
+  if (tested === 0) return notApplicable(`none of the ${mine.length} changed-line mutants can be judged by a test`)
+
+  const score = (100 * detected) / tested
+  const minimum = config.thresholds.break
+  if (score < minimum) throw new Error(`mutation score ${score.toFixed(2)} on the changed lines is below ${minimum}`)
+  console.log(`frontend mutation gate passed: score ${score.toFixed(2)} on the changed lines (minimum ${minimum})`)
+}
+
+main().catch((error) => {
+  console.error(`frontend mutation gate FAILED: ${error.message}`)
+  process.exitCode = 1
+})

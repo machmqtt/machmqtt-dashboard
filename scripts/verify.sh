@@ -172,15 +172,20 @@ if $run_slow_suites; then
     end_stage
   fi
 
-  # Stryker mutates a fixed list of files under ui/src, so it is only meaningful
-  # when one of them could have changed.
-  if git diff --quiet "$mutation_baseline" -- 'ui/src'; then
-    skip_stage "Frontend mutation gate" "no ui/src changes since ${mutation_baseline:0:12}"
+  stage "Frontend mutation gate"
+  # First prove the gate can fail, when anything it reads or runs has changed.
+  if ! git diff --quiet "$mutation_baseline" -- ui scripts/selftest-mutation-gate-ui.sh; then
+    bash scripts/selftest-mutation-gate-ui.sh
+  fi
+  # The script decides applicability; a run that judged nothing is not a pass.
+  gate_log="$(mktemp)"
+  MUTATION_BASE="$mutation_baseline" make test-mutation-ui | tee "$gate_log"
+  if grep -q 'mutation gate NOT APPLICABLE' "$gate_log"; then
+    skip_stage "Frontend mutation gate" "not applicable, see above"
   else
-    stage "Frontend mutation gate"
-    make test-mutation-ui
     end_stage
   fi
+  rm -f "$gate_log"
 fi
 
 # --- release-verification -------------------------------------------------

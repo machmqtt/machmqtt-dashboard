@@ -1,0 +1,4 @@
+[
+  { "glob": "src/test/**", "reason": "test support, not shipped" },
+  { "glob": "src/main.tsx", "reason": "bootstrap that mounts the app, no logic of its own" }
+]

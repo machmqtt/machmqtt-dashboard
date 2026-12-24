@@ -136,11 +136,6 @@ jobs:
           # yield "go=" and silently skip the gate.
           go_mutable="$(go run ./scripts/mutable-go-diff "$BASE" $(<scripts/mutation-go-paths))"
           echo "go=$go_mutable" >>"$GITHUB_OUTPUT"
-          if git diff --quiet "$BASE" -- 'ui/src'; then
-            echo "ui=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "ui=true" >>"$GITHUB_OUTPUT"
-          fi
       - name: Go mutation gate
         if: steps.scope.outputs.go == 'true'
         env:
@@ -149,8 +144,12 @@ jobs:
           bash scripts/selftest-mutation-gate.sh
           make test-mutation-go
       - name: Frontend mutation gate
-        if: steps.scope.outputs.ui == 'true'
-        run: make test-mutation-ui
+        env:
+          MUTATION_BASE: origin/${{ github.base_ref }}
+        run: |
+          (cd ui && npm ci)
+          bash scripts/selftest-mutation-gate-ui.sh
+          make test-mutation-ui
       - name: Retain mutation reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -158,7 +157,7 @@ jobs:
           name: mutation-reports
           path: |
             mutation-reports/gremlins.json
-            ui/reports/mutation/mutation.json
+            ui/reports/mutation/mutation-changed.json
           if-no-files-found: warn
 
   release-verification:

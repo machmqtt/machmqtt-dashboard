@@ -11,7 +11,7 @@ GREMLINS_DIFF ?=
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags="-s -w -X main.version=$(VERSION)"
 
-.PHONY: build build-ui build-all dev-backend dev-frontend test test-go-coverage test-ui test-mutation test-mutation-go test-mutation-ui test-enterprise-auth benchmark-release docker-build clean verify verify-quick hooks
+.PHONY: build build-ui build-all dev-backend dev-frontend test test-go-coverage test-ui test-mutation test-mutation-go test-mutation-ui test-mutation-ui-full test-enterprise-auth benchmark-release docker-build clean verify verify-quick hooks
 
 verify:
 	./scripts/verify.sh
@@ -64,8 +64,13 @@ test-mutation: test-mutation-go test-mutation-ui
 test-mutation-go:
 	GREMLINS_DIFF="$(GREMLINS_DIFF)" GO="$(GO)" ./scripts/test-mutation-go.sh
 
+# The changed lines only; NOT APPLICABLE when this branch changes no UI source.
 test-mutation-ui:
 	cd ui && $(NPM) ci && $(NPM) run test:mutation
+
+# The fixed file list of ui/stryker.config.json, whole files: run before a release.
+test-mutation-ui-full:
+	cd ui && $(NPM) ci && $(NPM) run test:mutation:full
 
 test-enterprise-auth:
 	./scripts/test-enterprise-auth.sh

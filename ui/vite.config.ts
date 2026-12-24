@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import sourceExclusions from './source-exclusions.json' with { type: 'json' }
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -29,7 +30,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/test/**', 'src/main.tsx'],
+      exclude: sourceExclusions.map(({ glob }) => glob),
       reporter: ['text', 'json-summary'],
       thresholds: { statements: 95, lines: 95, functions: 95, branches: 90 },
     },
