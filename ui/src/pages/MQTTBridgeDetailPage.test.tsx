@@ -384,6 +384,7 @@ describe('MQTTBridgeDetailPage', () => {
     ['session_resume_consumer_unread', 'Resume Refused: Consumer Unread', 'amber'],
     ['session_resume_consumer_appeared', 'Resume Refused: Consumer Appeared', 'amber'],
     ['session_resume_restore_failed', 'Resume Refused: Restore Failed', 'amber'],
+    ['retained_refused', 'Retained Refused: Limit', 'amber'],
   ] as const
   const TONE_CUES = { amber: /warning:/, red: /critical:/ } as const
   const TONED_ARMS = [
@@ -424,9 +425,11 @@ describe('MQTTBridgeDetailPage', () => {
     await openMetricsTab({ retained_loaded: loaded })
     const value = (await screen.findByText('Retained Load')).nextElementSibling!
     expect(value).toHaveTextContent(shown)
-    expect(/critical:/.test(value.textContent ?? '')).toBe(flagged)
+    expect(/warning:/.test(value.textContent ?? '')).toBe(flagged)
   })
 
+  // The broker sets queue, busy and size together, at its first 15 s sample.
+  const sampledPool = { slow_op_pool_queue_depth: 0, slow_op_pool_busy_workers: 0, slow_op_pool_workers: 8 }
   it.each([
     ['slow_op_pool_queue_depth', 'Subscribe Pool Queue'],
     ['slow_op_pool_busy_workers', 'Subscribe Pool Busy'],
@@ -436,25 +439,33 @@ describe('MQTTBridgeDetailPage', () => {
     ['consumer_change_waits_given_up', 'Consumer Change Waits Given Up'],
     ['consumer_deletes_untracked', 'Consumer Deletes Untracked'],
     ['consumer_deletes_given_up', 'Consumer Deletes Given Up'],
-  ])('shows %s only for a broker that reports it', async (key, label) => {
-    await openMetricsTab({ [key]: 31149 })
+  ])('shows %s as reported, and a dash for a broker without it', async (key, label) => {
+    await openMetricsTab({ ...sampledPool, [key]: 31149 })
     expect((await screen.findByText(label)).nextElementSibling!).toHaveTextContent('31.1K')
     cleanup()
     await openMetricsTab({})
-    await screen.findByText('Op Pool Rejected')
-    expect(screen.queryByText(label)).toBeNull()
+    expect((await screen.findByText(label)).nextElementSibling!).toHaveTextContent('—')
   })
 
-  it('shows retained_refused when the broker reports it', async () => {
-    await openMetricsTab({ retained_refused: 31149 })
-    const value = (await screen.findByText('Retained Refused: Limit')).nextElementSibling!
-    expect(value).toHaveTextContent('31.1K')
+  const poolRows = ['Subscribe Pool Queue', 'Subscribe Pool Busy', 'Subscribe Pool Workers']
+  it.each([
+    ['before the first sample', 0, 0, 0, ['—', '—', '—'], false],
+    ['idle', 0, 0, 8, ['0', '0', '8'], false],
+    ['all busy, nothing waiting', 0, 8, 8, ['0', '8', '8'], false],
+    ['waiting with a worker free', 3, 7, 8, ['3', '7', '8'], false],
+    ['waiting with all busy', 3, 8, 8, ['3', '8', '8'], true],
+  ] as const)('subscription pool %s', async (_arm, queue, busy, workers, shown, queueing) => {
+    await openMetricsTab({ slow_op_pool_queue_depth: queue, slow_op_pool_busy_workers: busy, slow_op_pool_workers: workers })
+    await screen.findByText(poolRows[0])
+    const values = poolRows.map((label) => screen.getByText(label).nextElementSibling!)
+    values.forEach((value, i) => expect(value).toHaveTextContent(shown[i]))
+    expect(values.map((value) => /warning:/.test(value.textContent ?? ''))).toEqual([queueing, queueing, false])
   })
 
-  it('shows no retained_refused for a broker without it', async () => {
-    await openMetricsTab({})
-    await screen.findByText('Retain Persist Failed: Put')
-    expect(screen.queryByText('Retained Refused: Limit')).toBeNull()
+  it('says that JetStream reads unavailable where it is disabled', async () => {
+    await openMetricsTab({ jetstream_available: 0 })
+    const label = await screen.findByText('JetStream (Live)')
+    expect(label.getAttribute('title')).toContain('nats.jetstream: disabled')
   })
 
   it.each([
@@ -465,7 +476,7 @@ describe('MQTTBridgeDetailPage', () => {
     await openMetricsTab({ jetstream_restart_needed: needed })
     const value = (await screen.findByText('Restart for JetStream')).nextElementSibling!
     expect(value).toHaveTextContent(shown)
-    expect(/critical:/.test(value.textContent ?? '')).toBe(flagged)
+    expect(/warning:/.test(value.textContent ?? '')).toBe(flagged)
   })
 
   it.each([

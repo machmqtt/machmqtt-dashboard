@@ -339,6 +339,15 @@ function CounterDI({ label, count, tone, hint }: Omit<CounterRow, 'key'> & { cou
   return <DI label={label} value={fmtOptional(count)} tone={(count ?? 0) > 0 && tone} hint={hint} />
 }
 
+// slowPoolState reads the subscription pool's gauges. The broker sets all three
+// at its first 15 s sample, so a size of 0 means "not sampled yet", not empty.
+// queueing is the condition of the broker's SubscriptionWorkQueueing alert.
+function slowPoolState(data: { slow_op_pool_queue_depth?: number; slow_op_pool_busy_workers?: number; slow_op_pool_workers?: number }) {
+  if (!data.slow_op_pool_workers) return { queued: undefined, busy: undefined, size: undefined, queueing: false }
+  const { slow_op_pool_queue_depth: queued, slow_op_pool_busy_workers: busy, slow_op_pool_workers: size } = data
+  return { queued, busy, size, queueing: (queued ?? 0) > 0 && (busy ?? 0) >= size }
+}
+
 // labelledCounters renders one row per label value of a counter family. A value
 // a newer broker adds gets a plain row under its own name rather than none.
 function labelledCounters(prefix: string, counts: Record<string, number> | undefined, rows: CounterRow[]) {
@@ -432,6 +441,7 @@ function fmtPending(v: number): string {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: ReturnType<typeof useMetrics>; maxPayload?: number }) {
   if (!data) return <Empty msg="Metrics not available" />
+  const slowPool = slowPoolState(data)
   const lapsedCapabilities = Object.entries((data.license_capability_lapsed ?? {}) as Record<string, number>)
     .filter(([, lapsed]) => lapsed === 1)
     .map(([capability]) => capability)
@@ -825,9 +835,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Retained Verify Failures" value={fmtNum(data.retained_verify_failures)} />
           <DI label="Retain Persist Failed: Put" value={fmtNum(data.retain_persist_failed_put)} />
           <DI label="Retain Persist Failed: Delete" value={fmtNum(data.retain_persist_failed_delete)} />
-          {data.retained_refused !== undefined && (
-            <DI label="Retained Refused: Limit" value={fmtNum(data.retained_refused)} hint="Retained messages not stored because mqtt.retain_cache_max_count or retain_cache_total_bytes was reached." />
-          )}
+          <CounterDI label="Retained Refused: Limit" count={data.retained_refused} tone="amber" hint="Retained messages not stored because mqtt.retain_cache_max_count or retain_cache_total_bytes was reached." />
           <DI label="QoS 2 PUBREL Timeouts" value={fmtNum(data.qos2_await_rel_expired)} hint="Inbound QoS 2 receive slots reclaimed because PUBREL never arrived within mqtt.await_rel_timeout." />
           <DI label="QoS 2 Sync-Persist Failed" value={fmtNum(data.qos2_sync_persist_failed)} />
         </Grid>
@@ -898,13 +906,13 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI
             label="Restart for JetStream"
             value={fmtState(data.jetstream_restart_needed, 'Needed', 'Not needed')}
-            tone={data.jetstream_restart_needed === 1 && 'red'}
+            tone={data.jetstream_restart_needed === 1 && 'amber'}
             hint="Needed means this broker started without JetStream and NATS answers JetStream requests now. QoS 1 and 2, persistent sessions, retained messages and stored Wills stay off until it is restarted."
           />
           <DI
             label="Retained Load"
             value={fmtState(data.retained_loaded, 'Loaded', 'Not loaded')}
-            tone={data.retained_loaded === 0 && 'red'}
+            tone={data.retained_loaded === 0 && 'amber'}
             hint="While Not loaded, a broker that is not clustered does not send new subscriptions the messages retained before it started; a cluster also learns them from the bucket itself. A broker that never had JetStream offers no retained messages and reads Loaded."
           />
           <DI
@@ -924,7 +932,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             label="JetStream (Live)"
             value={fmtState(data.jetstream_available, 'Available', 'Unavailable')}
             tone={data.jetstream_available === 0 && 'red'}
-            hint="Whether the broker holds a JetStream handle on this scrape — state right now, not history. An unhealthy JetStream behind a live handle does not show here: see the degraded state. While Unavailable, QoS 2 publishes and durable session writes fail, and $share/ subscribers served by a group consumer receive nothing, QoS 0 messages included."
+            hint="Whether the broker holds a JetStream handle on this scrape — state right now, not history. With nats.jetstream: disabled it always reads Unavailable. An unhealthy JetStream behind a live handle does not show here: see the degraded state. While Unavailable, QoS 2 publishes and durable session writes fail, and $share/ subscribers served by a group consumer receive nothing, QoS 0 messages included."
           />
           <DI
             label="JetStream Flips"
@@ -999,28 +1007,20 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Op Suspended Conns" value={fmtNum(data.op_suspended_conns)} />
           <DI label="Op Pool Queue" value={fmtNum(data.op_pool_queue_depth)} />
           <DI label="Op Pool Rejected" value={fmtNum(data.op_pool_rejected)} />
-          {([
-            ['Subscribe Pool Queue', data.slow_op_pool_queue_depth, 'SUBSCRIBE and UNSUBSCRIBE packets waiting for a worker, one per waiting client. Sustained non-zero means changes arrive faster than they complete.'],
-            ['Subscribe Pool Busy', data.slow_op_pool_busy_workers, 'Workers of the subscription pool running a packet. Equal to the pool size means every further SUBSCRIBE waits.'],
-            ['Subscribe Pool Workers', data.slow_op_pool_workers, 'Size of the subscription pool: nats.op_worker_pool_size, or 8 x GOMAXPROCS when that is 0.'],
-            ['Subscribe Pool Rejected', data.slow_op_pool_rejected, 'Connections shed because the queue of the subscription workers was full.'],
-            ['Re-auth Pool Rejected', data.reauth_pool_rejected, 'Connections shed because a re-authentication found the queue of the CONNECT workers full.'],
-          ] as const).map(([label, v, hint]) => v !== undefined && (
-            <DI key={label} label={label} value={fmtNum(v)} hint={hint} />
-          ))}
+          <DI label="Subscribe Pool Queue" value={fmtOptional(slowPool.queued)} tone={slowPool.queueing && 'amber'} hint="SUBSCRIBE and UNSUBSCRIBE packets waiting for a worker, one per waiting client. Flagged while one waits and every worker is busy; sustained, changes arrive faster than they complete." />
+          <DI label="Subscribe Pool Busy" value={fmtOptional(slowPool.busy)} tone={slowPool.queueing && 'amber'} hint="Workers of the subscription pool running a packet. Equal to the pool size means every further SUBSCRIBE waits." />
+          <DI label="Subscribe Pool Workers" value={fmtOptional(slowPool.size)} hint="Size of the subscription pool: nats.op_worker_pool_size, or 8 x GOMAXPROCS when that is 0." />
+          <CounterDI label="Subscribe Pool Rejected" count={data.slow_op_pool_rejected} hint="Connections shed because the queue of the subscription workers was full." />
+          <CounterDI label="Re-auth Pool Rejected" count={data.reauth_pool_rejected} hint="Connections shed because a re-authentication found the queue of the CONNECT workers full." />
         </Grid>
       </Section>
       <Section title="Session & Consumer Persistence">
         <Grid>
           <DI label="Consumer Seq-Map Entries" value={fmtNum(data.consumer_seq_map_entries)} />
           <DI label="Consumer Deletes Dropped" value={fmtNum(data.consumer_deletes_dropped)} />
-          {([
-            ['Consumer Change Waits Given Up', data.consumer_change_waits_given_up, 'Consumer changes not made because the nats.max_consumer_changes limit had no room in time.'],
-            ['Consumer Deletes Untracked', data.consumer_deletes_untracked, 'Retired consumers not tracked because too many deletes were pending.'],
-            ['Consumer Deletes Given Up', data.consumer_deletes_given_up, 'Retired consumers whose delete failed 3 times.'],
-          ] as const).map(([label, v, hint]) => v !== undefined && (
-            <DI key={label} label={label} value={fmtNum(v)} hint={hint} />
-          ))}
+          <CounterDI label="Consumer Change Waits Given Up" count={data.consumer_change_waits_given_up} hint="Consumer changes not made because the nats.max_consumer_changes limit had no room in time." />
+          <CounterDI label="Consumer Deletes Untracked" count={data.consumer_deletes_untracked} hint="Retired consumers not tracked because too many deletes were pending." />
+          <CounterDI label="Consumer Deletes Given Up" count={data.consumer_deletes_given_up} hint="Retired consumers whose delete failed 3 times." />
           <DI label="Consumer Delete Races" value={fmtNum(data.consumer_delete_races)} />
           <DI
             label="Deleted Under Consume"
