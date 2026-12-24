@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- The bridge page shows the shared group consumers, their limit and the
+  subscriptions refused at it (`nats.max_shared_groups`), and Wills dropped
+  because the retry queue was full.
+
 ### Security
 - **go-jose v4.1.9**, closing three reachable advisories `govulncheck` reported
   against v4.1.4: GO-2026-6813 and GO-2026-6812 (fixed in 4.1.5) and GO-2026-6810

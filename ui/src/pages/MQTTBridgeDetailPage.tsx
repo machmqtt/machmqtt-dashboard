@@ -734,6 +734,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Dropped: Publish Error" value={fmtNum(data.will_dropped_publish_error)} />
           <DI label="Dropped: Invalid Topic" value={fmtNum(data.will_dropped_invalid_topic)} />
           <DI label="Dropped: Shutdown" value={fmtNum(data.will_dropped_shutdown)} />
+          <DI label="Dropped: Retry Queue Full" value={fmtNum(data.will_dropped_retry_full)} />
           <DI label="Suppressed (Reconnected)" value={fmtNum(data.will_suppressed_reconnected)} />
           <DI label="Suppressed (Shutdown)" value={fmtNum(data.will_suppressed_shutdown)} />
           <DI label="Pending" value={fmtNum(data.will_pending)} />
@@ -1064,6 +1065,14 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             label="Legacy-Named Consumers"
             value={fmtNum(data.legacy_named_consumers)}
             hint="Durable consumers still on the pre-1.2.0 name. Should fall to zero as persistent sessions reconnect after an upgrade; a floor that never clears means those sessions are not coming back."
+          />
+          <DI label="Shared Groups" value={fmtOptional(data.shared_group_consumers)} />
+          <DI label="Shared Group Limit" value={fmtOptional(data.shared_group_limit)} />
+          <CounterDI
+            label="Shared Groups Refused"
+            count={data.shared_groups_refused}
+            tone="amber"
+            hint="SUBSCRIBE filters refused with 0x97 because nats.max_shared_groups is reached: no new shared group can be formed until group consumers expire or the limit is raised."
           />
           <DI label="Session Deletes Dropped" value={fmtNum(data.session_deletes_dropped)} />
           <DI label="Persist Failed: Write" value={fmtNum(data.session_persist_failed_write_failed)} />

@@ -163,6 +163,7 @@ machmqtt_will_dropped_total{reason="queue_full"} 1393
 machmqtt_will_dropped_total{reason="publish_error"} 1400
 machmqtt_will_dropped_total{reason="invalid_topic"} 1407
 machmqtt_will_dropped_total{reason="shutdown"} 1414
+machmqtt_will_dropped_total{reason="retry_full"} 31001
 # HELP machmqtt_will_suppressed_total Last-Will-and-Testament messages correctly suppressed: client reconnected in time [MQTT-3.1.3-9], or server shutdown with mqtt.suppress_wills_on_shutdown enabled. Neither reason is a failure.
 # TYPE machmqtt_will_suppressed_total counter
 machmqtt_will_suppressed_total{reason="reconnected"} 1421
@@ -170,7 +171,7 @@ machmqtt_will_suppressed_total{reason="shutdown"} 1428
 # HELP machmqtt_will_pending Current number of pending delayed will messages awaiting their delay timer.
 # TYPE machmqtt_will_pending gauge
 machmqtt_will_pending 1435
-# HELP machmqtt_will_retry_pending Will messages parked for retry on next NATS reconnect.
+# HELP machmqtt_will_retry_pending Will messages parked for retry: on NATS reconnect, or once JetStream accepts them.
 # TYPE machmqtt_will_retry_pending gauge
 machmqtt_will_retry_pending 1442
 # HELP machmqtt_will_persist_failed_total Will KV-envelope persist failures by reason. A non-zero value means the crash-durability write for a will did not land: the will still fires from memory on this process, but is lost if the broker crashes first.
@@ -686,6 +687,15 @@ machmqtt_consumer_delete_races_total 1974
 # HELP machmqtt_legacy_named_consumers Durable JetStream consumers still carrying the pre-1.2.0 derived name (mqtt_<clientID>) rather than a generation-scoped one. Refreshed by the consumer seq-map sweep. During an upgrade this should trend to ZERO as persistent sessions reconnect and adopt-then-retire their old consumers; a floor that never clears means those sessions are not reconnecting, or their consumers have been orphaned. Classification is a name heuristic for observability only — no broker behaviour branches on it.
 # TYPE machmqtt_legacy_named_consumers gauge
 machmqtt_legacy_named_consumers 1987
+# HELP machmqtt_shared_group_consumers Shared subscription group consumers on the message stream, as last listed plus those created since.
+# TYPE machmqtt_shared_group_consumers gauge
+machmqtt_shared_group_consumers 31002
+# HELP machmqtt_shared_group_limit nats.max_shared_groups as applied.
+# TYPE machmqtt_shared_group_limit gauge
+machmqtt_shared_group_limit 31003
+# HELP machmqtt_shared_groups_refused_total SUBSCRIBE filters refused with 0x97 because a new group consumer would pass nats.max_shared_groups.
+# TYPE machmqtt_shared_groups_refused_total counter
+machmqtt_shared_groups_refused_total 31004
 # HELP machmqtt_jetstream_api_errors JetStream ACCOUNT cumulative API error count as the NATS server reports it. Account-wide, NOT this instance only — every client on the same account contributes, including other brokers. Refreshed every 30s by the bridge health probe. THIS IS A GAUGE HOLDING A CUMULATIVE TOTAL, NOT A COUNTER — do not rate it. It mirrors the NATS server's own running total for the whole account, so a per-second figure derived from two samples is meaningless: it is account-wide, it only advances when the 30s probe refreshes it, and any window that spans a broker restart or a second broker on the same account moves it for reasons unrelated to this instance. A NON-ZERO VALUE IS ALSO NORMAL: a 404 stream-not-found counts as an API error and the broker issues exactly that on every startup to check whether a stream exists before creating it, so five MQTT5_* streams give a non-zero baseline before any load. What to watch instead: the LEVEL, and specifically a step change in it that is not explained by a restart, correlated against machmqtt_jetstream_api_requests and the broker log. Sustained JetStream API rejection (replica placement, quota) is the signature with no other signal — the NATS socket stays up and machmqtt_nats_disconnects_total stays flat throughout, so the log is the corroborating evidence.
 # TYPE machmqtt_jetstream_api_errors gauge
 machmqtt_jetstream_api_errors 1994

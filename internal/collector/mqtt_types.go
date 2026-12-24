@@ -258,6 +258,7 @@ type MQTTMetrics struct {
 	WillDroppedPublishError int64 `json:"will_dropped_publish_error"`
 	WillDroppedInvalidTopic int64 `json:"will_dropped_invalid_topic"`
 	WillDroppedShutdown     int64 `json:"will_dropped_shutdown"`
+	WillDroppedRetryFull    int64 `json:"will_dropped_retry_full"`
 	WillSuppressedReconnect int64 `json:"will_suppressed_reconnected"`
 	WillSuppressedShutdown  int64 `json:"will_suppressed_shutdown"`
 	WillPending             int64 `json:"will_pending"`
@@ -574,6 +575,13 @@ type MQTTMetrics struct {
 	// sessions reconnect after an upgrade, so a floor that never clears means
 	// those sessions are not coming back or their consumers were orphaned.
 	LegacyNamedConsumers int64 `json:"legacy_named_consumers"`
+	// SharedGroupConsumers is the group consumers this instance believes exist,
+	// SharedGroupLimit nats.max_shared_groups as applied, SharedGroupsRefused the
+	// SUBSCRIBE filters refused with 0x97 at that limit. Pointers: an older broker
+	// has no limit, which must not read as a limit of 0.
+	SharedGroupConsumers *int64 `json:"shared_group_consumers,omitempty"`
+	SharedGroupLimit     *int64 `json:"shared_group_limit,omitempty"`
+	SharedGroupsRefused  *int64 `json:"shared_groups_refused,omitempty"`
 	// JetStreamAPIErrors / JetStreamAPIRequests are the JetStream ACCOUNT's
 	// cumulative totals as the NATS server reports them — account-wide rather than
 	// this instance's own, and gauges holding a cumulative total, so they must not

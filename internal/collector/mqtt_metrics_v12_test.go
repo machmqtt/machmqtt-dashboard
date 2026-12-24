@@ -133,6 +133,10 @@ func TestParseV12FixtureScalarFields(t *testing.T) {
 		{"CompletedDeliveryRecords", derefInt64(t, "CompletedDeliveryRecords", m.CompletedDeliveryRecords), 30031},
 		{"CompletedDeliveryRecordsEvicted", derefInt64(t, "CompletedDeliveryRecordsEvicted", m.CompletedDeliveryRecordsEvicted), 30032},
 		{"SharedMsgsReleased", derefInt64(t, "SharedMsgsReleased", m.SharedMsgsReleased), 30033},
+		{"WillDroppedRetryFull", m.WillDroppedRetryFull, 31001},
+		{"SharedGroupConsumers", derefInt64(t, "SharedGroupConsumers", m.SharedGroupConsumers), 31002},
+		{"SharedGroupLimit", derefInt64(t, "SharedGroupLimit", m.SharedGroupLimit), 31003},
+		{"SharedGroupsRefused", derefInt64(t, "SharedGroupsRefused", m.SharedGroupsRefused), 31004},
 		{"ScramSessionsRefused", derefInt64(t, "ScramSessionsRefused", m.ScramSessionsRefused), 30039},
 		{"OutboundControlReserveUsed", derefInt64(t, "OutboundControlReserveUsed", m.OutboundControlReserveUsed), 30040},
 		{"ReplaceOverlapDedupeOverflow", derefInt64(t, "ReplaceOverlapDedupeOverflow", m.ReplaceOverlapDedupeOverflow), 30041},
@@ -873,7 +877,8 @@ func TestMQTTSubscriberV12NestedMetrics(t *testing.T) {
 	// field, UnmarshalJSON must stop routing it to Uncurated. These three landed
 	// as uncurated when the broker added them and have since been curated.
 	for _, key := range []string{
-		"legacy_named_consumers", "shared_consumer_recreated", "consumer_deleted_under_consume",
+		"legacy_named_consumers", "shared_group_consumers", "shared_group_limit", "shared_groups_refused",
+		"will_dropped_retry_full", "shared_consumer_recreated", "consumer_deleted_under_consume",
 		"subscribe_consumer_failures", "subscribe_consumer_retries", "jetstream_api_errors",
 		"jetstream_api_requests", "jetstream_health_probe_failures", "stream_ensure_retries",
 		"stream_ensure_stalls", "nats_connected", "jetstream_degraded",
@@ -1408,5 +1413,14 @@ func TestParsePrometheusUnknownLabelValueCaptured(t *testing.T) {
 	}
 	if len(seen) == 0 {
 		t.Fatal("no labelled family was derived from the fixture: the sample pattern matched nothing")
+	}
+}
+
+// A broker before the shared group limit reports none of its three figures, which
+// must stay nil rather than read as a limit of 0.
+func TestSharedGroupFiguresAbsentStayNil(t *testing.T) {
+	m := parsePrometheusMetrics("machmqtt_connections_active 3\n")
+	if m.SharedGroupConsumers != nil || m.SharedGroupLimit != nil || m.SharedGroupsRefused != nil {
+		t.Errorf("shared group figures = %v, %v, %v, want nil", m.SharedGroupConsumers, m.SharedGroupLimit, m.SharedGroupsRefused)
 	}
 }

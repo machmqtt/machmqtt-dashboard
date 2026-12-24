@@ -369,6 +369,7 @@ describe('MQTTBridgeDetailPage', () => {
   // not 0.
   const TONED_ROWS = [
     ['scram_sessions_refused', 'SCRAM Sessions Refused', 'amber'],
+    ['shared_groups_refused', 'Shared Groups Refused', 'amber'],
     ['outbound_control_reserve_used', 'Outbound Control Reserve Used', 'amber'],
     ['replace_overlap_dedupe_overflow', 'Replace: Possible Duplicates', 'amber'],
     ['replace_owed_unconfirmed', 'Replace: Loss Unconfirmed', 'red'],
@@ -415,6 +416,16 @@ describe('MQTTBridgeDetailPage', () => {
     expect(within(row).getByText(shown)).toBeInTheDocument()
     expect(within(row).queryByText(/warning:/)).toBeNull()
     expect(row.querySelector('[class*="amber"], [class*="red"]')).toBeNull()
+  })
+
+  it.each([
+    ['shared_group_consumers', 'Shared Groups'],
+    ['shared_group_limit', 'Shared Group Limit'],
+    ['will_dropped_retry_full', 'Dropped: Retry Queue Full'],
+  ])('renders %s in the row %s', async (key, label) => {
+    await openMetricsTab({ [key]: 512 })
+    const row = (await screen.findByText(label)).parentElement!
+    expect(within(row).getByText('512')).toBeInTheDocument()
   })
 
   it.each([
