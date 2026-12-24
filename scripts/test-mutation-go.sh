@@ -101,7 +101,7 @@ mutation_log="$work_dir/gremlins.out"
 # mutants a test reaches at all.
 min_efficacy=90
 min_mutant_coverage=95
-max_timed_out_pct=10
+max_timed_out_pct="$(<"$repo_root/scripts/mutation-max-timed-out-pct")" # shared with the frontend gate
 # Read each count by its label, and refuse a log that lacks one: a gremlins
 # release that renames a line must break this gate, not read as zero.
 count() {

@@ -14,6 +14,8 @@ page_test=src/pages/MQTTBridgeDetailPage.test.tsx
 
 # The working tree, untracked files too: a gate not yet committed is the one under test.
 git -C "$repo_root" ls-files -z --cached --others --exclude-standard ui | (cd "$repo_root" && xargs -0 cp --parents -t "$toy")
+mkdir "$toy/scripts"
+cp "$repo_root/scripts/mutation-max-timed-out-pct" "$toy/scripts/"
 ln -s "$repo_root/ui/node_modules" "$toy/ui/node_modules"
 printf 'ui/node_modules\nui/reports/\nui/.stryker-tmp/\n' > "$toy/.gitignore"
 # Code with an expression and a block over several lines, for the selection cases.
@@ -79,6 +81,41 @@ case_ 'stryker failing fails' 1 'stryker failed' "$one_line" "$(stub_stryker 'ex
 case_ 'a missing report fails' 1 'gate FAILED: ENOENT.*mutation-changed' "$one_line" "$(stub_stryker 'exit 0')"
 case_ 'a report that lacks the changed mutants fails' 1 'lacks mutants of the changed lines' "$one_line" \
   "$(stub_stryker 'mkdir -p reports/mutation; echo "{\"files\":{}}" > reports/mutation/mutation-changed.json')"
+
+# The timeout cap, on counts a real run cannot be made to produce: a stand-in that
+# reports every mutant of the changed files killed, the first TIMEOUTS as timed out.
+cat > "$stub/report.mjs" <<'JS'
+#!/usr/bin/env node
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+const { Instrumenter } = await import(resolve('node_modules/@stryker-mutator/instrumenter/dist/src/index.js'))
+const config = JSON.parse(readFileSync(process.argv[3], 'utf8'))
+const files = [...new Set(config.mutate.map((range) => range.split(':')[0]))]
+const quiet = () => {}, off = () => false
+const logger = { trace: quiet, debug: quiet, info: quiet, warn: quiet, error: quiet, fatal: quiet, isTraceEnabled: off, isDebugEnabled: off, isInfoEnabled: off, isWarnEnabled: off }
+const { mutants } = await new Instrumenter(logger).instrument(files.map((file) => ({ name: resolve(file), content: readFileSync(file, 'utf8'), mutate: true })), { plugins: null, ignorers: [], excludedMutations: config.mutator.excludedMutations })
+const oneBased = ({ line, column }) => ({ line: line + 1, column: column + 1 })
+const report = { files: Object.fromEntries(files.map((file) => [file, { mutants: [] }])) }
+mutants.forEach((m, i) => report.files[files.find((file) => resolve(file) === m.fileName)].mutants.push({
+  mutatorName: m.mutatorName, location: { start: oneBased(m.location.start), end: oneBased(m.location.end) },
+  status: i < Number(process.env.TIMEOUTS) ? 'Timeout' : 'Killed',
+}))
+mkdirSync('reports/mutation', { recursive: true })
+writeFileSync(config.jsonReporter.fileName, JSON.stringify(report))
+JS
+chmod +x "$stub/report.mjs"
+# sums <n>: a new file with n+2 mutants: n sums, their array and the block.
+sums() {
+  echo "printf 'export function sums(x: number) {\n  return [%s]\n}\n' \"\$(printf 'x + %s, ' \$(seq $1))\" > src/utils/sums.ts"
+}
+# timeouts_ <name> <expected exit> <pattern> <sums> <timeouts>
+timeouts_() {
+  TIMEOUTS="$5" case_ "$1" "$2" "$3" "$(sums "$4")" "$stub/report.mjs"
+}
+timeouts_ 'timeouts at the cap pass' 0 'timeout=2 .*' 18 2
+timeouts_ 'timeouts over the cap are undetermined' 1 'undetermined: 3 of 20 mutants timed out' 18 3
+timeouts_ 'one timeout on a small change passes' 0 'timeout=1 ' 1 1
+timeouts_ 'two of three timed out are undetermined' 1 'undetermined: 2 of 3 mutants timed out' 1 2
 
 # Real stryker from here: two functions added to the page, far apart, called by
 # tests that check the answer or ignore it.

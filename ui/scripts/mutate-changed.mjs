@@ -14,6 +14,8 @@ const exclusions = [
   { glob: 'src/**/*.d.ts', reason: 'declarations only' },
 ]
 const config = JSON.parse(readFileSync('stryker.config.json', 'utf8'))
+// Shared with the Go gate, whose script explains the cap.
+const MAX_TIMED_OUT_PCT = Number(readFileSync('../scripts/mutation-max-timed-out-pct', 'utf8'))
 const REPORT = 'reports/mutation/mutation-changed.json'
 const RUN_CONFIG = 'stryker.changed.json'
 
@@ -135,6 +137,12 @@ async function main() {
   for (const m of of('Ignored')) console.log(`not judged (${m.statusReason}): ${m.where}`)
   if (tested === 0) return notApplicable(`none of the ${mine.length} changed-line mutants can be judged by a test`)
 
+  // A mutant that hangs a test was detected, but a busy machine times out real
+  // survivors too. Over the cap the run proves neither.
+  const timedOut = of('Timeout').length
+  if (timedOut > 1 && timedOut * 100 > MAX_TIMED_OUT_PCT * tested) {
+    throw new Error(`undetermined: ${timedOut} of ${tested} mutants timed out, over the cap of ${MAX_TIMED_OUT_PCT}%; rerun on a quiet machine`)
+  }
   const score = (100 * detected) / tested
   const minimum = config.thresholds.break
   if (score < minimum) throw new Error(`mutation score ${score.toFixed(2)} on the changed lines is below ${minimum}`)

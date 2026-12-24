@@ -12,7 +12,7 @@ trap 'rm -rf "$toy" "$stub"' EXIT
 failed=0
 
 mkdir -p "$toy/scripts" "$toy/internal/p"
-cp "$repo_root/scripts/test-mutation-go.sh" "$toy/scripts/"
+cp "$repo_root/scripts/test-mutation-go.sh" "$repo_root/scripts/mutation-max-timed-out-pct" "$toy/scripts/"
 echo internal > "$toy/scripts/mutation-go-paths"
 printf 'module toy\n\ngo 1.24\n' > "$toy/go.mod"
 : > "$toy/go.sum"
