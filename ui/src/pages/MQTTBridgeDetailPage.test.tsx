@@ -419,13 +419,15 @@ describe('MQTTBridgeDetailPage', () => {
   })
 
   it.each([
-    ['shared_group_consumers', 'Shared Groups'],
-    ['shared_group_limit', 'Shared Group Limit'],
-    ['will_dropped_retry_full', 'Dropped: Retry Queue Full'],
-  ])('renders %s in the row %s', async (key, label) => {
-    await openMetricsTab({ [key]: 512 })
+    ['Shared Group Consumers', { shared_group_consumers: 512 }, '512'],
+    ['Shared Group Consumers', {}, '—'],
+    ['Shared Group Limit', { shared_group_limit: 512 }, '512'],
+    ['Shared Group Limit', {}, '—'],
+    ['Dropped: Retry Queue Full', { will_dropped_retry_full: 512 }, '512'],
+  ])('renders the row %s for %o as %s', async (label, snapshot, shown) => {
+    await openMetricsTab(snapshot)
     const row = (await screen.findByText(label)).parentElement!
-    expect(within(row).getByText('512')).toBeInTheDocument()
+    expect(within(row).getByText(shown)).toBeInTheDocument()
   })
 
   it.each([

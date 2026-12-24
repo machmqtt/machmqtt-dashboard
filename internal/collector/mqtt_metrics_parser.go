@@ -940,10 +940,13 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		// off the pre-1.2.0 consumer names.
 		case "machmqtt_legacy_named_consumers":
 			m.LegacyNamedConsumers = parseInt(value)
+			m.BridgeUp = true
 		case "machmqtt_shared_group_consumers":
 			m.SharedGroupConsumers = optionalInt(value)
+			m.BridgeUp = true
 		case "machmqtt_shared_group_limit":
 			m.SharedGroupLimit = optionalInt(value)
+			m.BridgeUp = true
 		case "machmqtt_shared_groups_refused_total":
 			m.SharedGroupsRefused = optionalInt(value)
 			m.BridgeUp = true

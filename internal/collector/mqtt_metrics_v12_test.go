@@ -1424,3 +1424,33 @@ func TestSharedGroupFiguresAbsentStayNil(t *testing.T) {
 		t.Errorf("shared group figures = %v, %v, %v, want nil", m.SharedGroupConsumers, m.SharedGroupLimit, m.SharedGroupsRefused)
 	}
 }
+
+// The broker renders these only while its bridge is up, so each alone says so.
+func TestBridgeGatedFamiliesSetBridgeUp(t *testing.T) {
+	for _, family := range []string{
+		"machmqtt_retained_verify_failures_total",
+		"machmqtt_will_verify_failures_total",
+		"machmqtt_session_verify_failures_total",
+		"machmqtt_session_unsigned_accepted_total",
+		"machmqtt_session_signing_key_present",
+		"machmqtt_session_signing_required",
+		"machmqtt_subscribe_flush_failures_total",
+		"machmqtt_consumer_seq_map_entries",
+		"machmqtt_consumer_deletes_dropped_total",
+		"machmqtt_consumer_delete_races_total",
+		"machmqtt_legacy_named_consumers",
+		"machmqtt_shared_group_consumers",
+		"machmqtt_shared_group_limit",
+		"machmqtt_shared_groups_refused_total",
+		"machmqtt_jetstream_api_errors",
+		"machmqtt_jetstream_api_requests",
+		"machmqtt_jetstream_health_probe_failures_total",
+		"machmqtt_stream_ensure_retries_total",
+		"machmqtt_stream_ensure_stalls_total",
+		"machmqtt_session_deletes_dropped_total",
+	} {
+		if !parsePrometheusMetrics(family + " 1\n").BridgeUp {
+			t.Errorf("%s does not set BridgeUp", family)
+		}
+	}
+}

@@ -9,7 +9,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 - The bridge page shows the shared group consumers, their limit and the
   subscriptions refused at it (`nats.max_shared_groups`), and Wills dropped
-  because the retry queue was full.
+  because 4 of their Client Identifier, or 256 MiB of Wills, were already
+  waiting for a retry.
 
 ### Security
 - **go-jose v4.1.9**, closing three reachable advisories `govulncheck` reported
