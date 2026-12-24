@@ -1000,7 +1000,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Op Pool Queue" value={fmtNum(data.op_pool_queue_depth)} />
           <DI label="Op Pool Rejected" value={fmtNum(data.op_pool_rejected)} />
           {([
-            ['Subscribe Pool Queue', data.slow_op_pool_queue_depth, 'Subscription and re-authentication packets waiting for a worker, one per waiting client. Sustained non-zero means changes arrive faster than they complete.'],
+            ['Subscribe Pool Queue', data.slow_op_pool_queue_depth, 'SUBSCRIBE and UNSUBSCRIBE packets waiting for a worker, one per waiting client. Sustained non-zero means changes arrive faster than they complete.'],
             ['Subscribe Pool Busy', data.slow_op_pool_busy_workers, 'Workers of the subscription pool running a packet. Equal to the pool size means every further SUBSCRIBE waits.'],
             ['Subscribe Pool Workers', data.slow_op_pool_workers, 'Size of the subscription pool: nats.op_worker_pool_size, or 8 x GOMAXPROCS when that is 0.'],
             ['Subscribe Pool Rejected', data.slow_op_pool_rejected, 'Connections shed because the queue of the subscription workers was full.'],
