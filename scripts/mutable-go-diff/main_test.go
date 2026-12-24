@@ -4,8 +4,49 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+// TestMain drops what a git hook exports, GIT_DIR above all: with it every git
+// command in a scratch directory works on the repository being pushed instead.
+func TestMain(m *testing.M) {
+	names, err := exec.Command("git", "rev-parse", "--local-env-vars").Output()
+	if err != nil {
+		panic(err)
+	}
+	for _, name := range strings.Fields(string(names)) {
+		if err := os.Unsetenv(name); err != nil {
+			panic(err)
+		}
+	}
+	os.Exit(m.Run())
+}
+
+// The scratch-repository tests, run as a hook would run them.
+func TestScratchRepositoriesUnderAHook(t *testing.T) {
+	decoy := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", decoy, "-c", "user.email=t@invalid", "-c", "user.name=t"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	git("init", "-q")
+	git("commit", "-qm", "decoy", "--allow-empty")
+	before := git("rev-parse", "HEAD") + git("status", "--porcelain")
+
+	hooked := exec.Command(os.Args[0], "-test.run=^TestMutableChange")
+	hooked.Env = append(os.Environ(), "GIT_DIR="+filepath.Join(decoy, ".git"))
+	if out, err := hooked.CombinedOutput(); err != nil {
+		t.Errorf("under a hook: %v\n%s", err, out)
+	}
+	if after := git("rev-parse", "HEAD") + git("status", "--porcelain"); after != before {
+		t.Errorf("the hook's repository changed:\n%s\nwas\n%s", after, before)
+	}
+}
 
 const base = `package p
 

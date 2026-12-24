@@ -178,7 +178,7 @@ if $run_slow_suites; then
 
   stage "Frontend mutation gate"
   # First prove the gate can fail, when anything it reads or runs has changed.
-  if ! git diff --quiet "$mutation_baseline" -- ui scripts/selftest-mutation-gate-ui.sh; then
+  if ! git diff --quiet "$mutation_baseline" -- ui scripts/selftest-mutation-gate-ui.sh scripts/selftest-decoy.sh; then
     bash scripts/selftest-mutation-gate-ui.sh
   fi
   # The script decides applicability; a run that judged nothing is not a pass.

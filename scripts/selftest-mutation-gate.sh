@@ -10,6 +10,8 @@ set -euo pipefail
 unset $(git rev-parse --local-env-vars)
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/selftest-decoy.sh
+source "$repo_root/scripts/selftest-decoy.sh"
 toy="$(mktemp -d)"
 stub="$(mktemp -d)" # outside the toy repo, which each case wipes with git clean
 trap 'rm -rf "$toy" "$stub"' EXIT
@@ -100,25 +102,7 @@ case_() {
   fi
 }
 
-# decoy_repo: a scratch repository to stand for the one a hook points git at. Its
-# state is what decoy_state prints.
-decoy="$stub/decoy"
-git init -q "$decoy"
-mkdir "$decoy/ui"
-echo '{}' > "$decoy/ui/package.json"
-git -C "$decoy" add -A
-git -C "$decoy" -c user.name=t -c user.email=t@invalid commit -qm decoy
-decoy_state() { git -C "$decoy" rev-parse HEAD; git -C "$decoy" status --porcelain; }
-decoy_before="$(decoy_state)"
-# unchanged_ <name>
-unchanged_() {
-  if [[ "$(decoy_state)" == "$decoy_before" ]]; then
-    printf 'ok    %s\n' "$1"
-  else
-    printf 'FAIL  %s: the other repository changed\n' "$1"
-    failed=$((failed + 1))
-  fi
-}
+decoy_repo "$stub/decoy"
 GIT_DIR="$decoy/.git" SELFTEST_SETUP_ONLY=1 bash "$0"
 unchanged_ 'this selftest started by a hook leaves the pushed repository alone'
 gremlins_prints 'Killed: 8, Lived: 0, Not covered: 0' 'Timed out: 0, Not viable: 0, Skipped: 0'
