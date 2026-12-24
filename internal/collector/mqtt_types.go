@@ -537,6 +537,16 @@ type MQTTMetrics struct {
 	OpSuspendEvents  int64 `json:"op_suspend_events"`
 	OpPoolQueueDepth int64 `json:"op_pool_queue_depth"`
 	OpPoolRejected   int64 `json:"op_pool_rejected"`
+	// The subscription workers, the other pools' rejections and the consumer
+	// changes given up on. Pointers: an older broker does not report them.
+	SlowOpPoolQueueDepth       *int64 `json:"slow_op_pool_queue_depth,omitempty"`
+	SlowOpPoolBusy             *int64 `json:"slow_op_pool_busy_workers,omitempty"`
+	SlowOpPoolWorkers          *int64 `json:"slow_op_pool_workers,omitempty"`
+	SlowOpPoolRejected         *int64 `json:"slow_op_pool_rejected,omitempty"`
+	ReAuthPoolRejected         *int64 `json:"reauth_pool_rejected,omitempty"`
+	ConsumerChangeWaitsGivenUp *int64 `json:"consumer_change_waits_given_up,omitempty"`
+	ConsumerDeletesUntracked   *int64 `json:"consumer_deletes_untracked,omitempty"`
+	ConsumerDeletesGivenUp     *int64 `json:"consumer_deletes_given_up,omitempty"`
 	// OpQueueDropped* count queued-but-not-yet-processed ops discarded
 	// wholesale by dropOpQueue, labelled by why (#160). reason=close_race is
 	// the message-loss defect: a batch still queued behind an in-flight op

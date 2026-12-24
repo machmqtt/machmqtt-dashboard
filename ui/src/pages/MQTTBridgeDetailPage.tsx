@@ -999,12 +999,28 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Op Suspended Conns" value={fmtNum(data.op_suspended_conns)} />
           <DI label="Op Pool Queue" value={fmtNum(data.op_pool_queue_depth)} />
           <DI label="Op Pool Rejected" value={fmtNum(data.op_pool_rejected)} />
+          {([
+            ['Subscribe Pool Queue', data.slow_op_pool_queue_depth, 'Subscription and re-authentication packets waiting for a worker, one per waiting client. Sustained non-zero means changes arrive faster than they complete.'],
+            ['Subscribe Pool Busy', data.slow_op_pool_busy_workers, 'Workers of the subscription pool running a packet. Equal to the pool size means every further SUBSCRIBE waits.'],
+            ['Subscribe Pool Workers', data.slow_op_pool_workers, 'Size of the subscription pool: nats.op_worker_pool_size, or 8 x GOMAXPROCS when that is 0.'],
+            ['Subscribe Pool Rejected', data.slow_op_pool_rejected, 'Connections shed because the queue of the subscription workers was full.'],
+            ['Re-auth Pool Rejected', data.reauth_pool_rejected, 'Connections shed because a re-authentication found the queue of the CONNECT workers full.'],
+          ] as const).map(([label, v, hint]) => v !== undefined && (
+            <DI key={label} label={label} value={fmtNum(v)} hint={hint} />
+          ))}
         </Grid>
       </Section>
       <Section title="Session & Consumer Persistence">
         <Grid>
           <DI label="Consumer Seq-Map Entries" value={fmtNum(data.consumer_seq_map_entries)} />
           <DI label="Consumer Deletes Dropped" value={fmtNum(data.consumer_deletes_dropped)} />
+          {([
+            ['Consumer Change Waits Given Up', data.consumer_change_waits_given_up, 'Consumer changes not made because the nats.max_consumer_changes limit had no room in time.'],
+            ['Consumer Deletes Untracked', data.consumer_deletes_untracked, 'Retired consumers not tracked because too many deletes were pending.'],
+            ['Consumer Deletes Given Up', data.consumer_deletes_given_up, 'Retired consumers whose delete failed 3 times.'],
+          ] as const).map(([label, v, hint]) => v !== undefined && (
+            <DI key={label} label={label} value={fmtNum(v)} hint={hint} />
+          ))}
           <DI label="Consumer Delete Races" value={fmtNum(data.consumer_delete_races)} />
           <DI
             label="Deleted Under Consume"

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within, cleanup } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStore } from '../store/store'
@@ -425,6 +425,24 @@ describe('MQTTBridgeDetailPage', () => {
     const value = (await screen.findByText('Retained Load')).nextElementSibling!
     expect(value).toHaveTextContent(shown)
     expect(/critical:/.test(value.textContent ?? '')).toBe(flagged)
+  })
+
+  it.each([
+    ['slow_op_pool_queue_depth', 'Subscribe Pool Queue'],
+    ['slow_op_pool_busy_workers', 'Subscribe Pool Busy'],
+    ['slow_op_pool_workers', 'Subscribe Pool Workers'],
+    ['slow_op_pool_rejected', 'Subscribe Pool Rejected'],
+    ['reauth_pool_rejected', 'Re-auth Pool Rejected'],
+    ['consumer_change_waits_given_up', 'Consumer Change Waits Given Up'],
+    ['consumer_deletes_untracked', 'Consumer Deletes Untracked'],
+    ['consumer_deletes_given_up', 'Consumer Deletes Given Up'],
+  ])('shows %s only for a broker that reports it', async (key, label) => {
+    await openMetricsTab({ [key]: 31149 })
+    expect((await screen.findByText(label)).nextElementSibling!).toHaveTextContent('31.1K')
+    cleanup()
+    await openMetricsTab({})
+    await screen.findByText('Op Pool Rejected')
+    expect(screen.queryByText(label)).toBeNull()
   })
 
   it('shows retained_refused when the broker reports it', async () => {

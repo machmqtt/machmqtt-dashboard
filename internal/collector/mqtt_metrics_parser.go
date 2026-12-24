@@ -881,6 +881,22 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			m.OpPoolQueueDepth = parseInt(value)
 		case "machmqtt_op_pool_rejected_total":
 			m.OpPoolRejected = parseInt(value)
+		case "machmqtt_slow_op_pool_queue_depth":
+			m.SlowOpPoolQueueDepth = optionalInt(value)
+		case "machmqtt_slow_op_pool_busy_workers":
+			m.SlowOpPoolBusy = optionalInt(value)
+		case "machmqtt_slow_op_pool_workers":
+			m.SlowOpPoolWorkers = optionalInt(value)
+		case "machmqtt_slow_op_pool_rejected_total":
+			m.SlowOpPoolRejected = optionalInt(value)
+		case "machmqtt_reauth_pool_rejected_total":
+			m.ReAuthPoolRejected = optionalInt(value)
+		case "machmqtt_consumer_change_waits_given_up_total":
+			m.ConsumerChangeWaitsGivenUp = optionalInt(value)
+		case "machmqtt_consumer_deletes_untracked_total":
+			m.ConsumerDeletesUntracked = optionalInt(value)
+		case "machmqtt_consumer_deletes_given_up_total":
+			m.ConsumerDeletesGivenUp = optionalInt(value)
 		case "machmqtt_op_queue_dropped_total":
 			// machmqtt emits only per-reason labeled series; sum them into the
 			// total and also keep each reason distinct.

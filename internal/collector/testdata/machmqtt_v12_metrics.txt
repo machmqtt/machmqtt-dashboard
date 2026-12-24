@@ -219,7 +219,7 @@ machmqtt_subscriptions_total 1449
 # HELP machmqtt_subscribe_consumer_failures_total SUBSCRIBE topic filters refused because the JetStream consumer could not be created or updated — a broker-side failure, NOT a rejected filter. Policy rejections do NOT share this reason code: deny-list and ACL denials are 0x87 (NotAuthorized) and the per-client subscription limit is 0x97 (QuotaExceeded), so a non-zero 0x80 bucket in machmqtt_suback_rejected_by_reason_total means a broker-side failure rather than a refused filter. This counter isolates the ones caused by the cluster being unable to service the subscribe, such as a stream-leader election in flight.
 # TYPE machmqtt_subscribe_consumer_failures_total counter
 machmqtt_subscribe_consumer_failures_total 1436
-# HELP machmqtt_subscribe_consumer_retries_total SUBSCRIBEs whose JetStream consumer create failed once and SUCCEEDED on retry — each is a subscribe that would previously have been refused with SUBACK 0x80 during a stream-leader election. Leading indicator for machmqtt_subscribe_consumer_failures_total: it counts subscribes that ultimately worked, so a wobbling cluster shows up here before any client is told its subscription failed.
+# HELP machmqtt_subscribe_consumer_retries_total SUBSCRIBEs whose JetStream consumer create failed once and SUCCEEDED on retry — each is a subscribe that would previously have been refused with SUBACK 0x80 during a stream-leader election. Leading indicator for machmqtt_subscribe_consumer_failures_total: it counts subscribes that ultimately worked, so a wobbling cluster shows up here before any client is told its subscription failed. An UNSUBSCRIBE whose consumer update succeeded on retry is counted too.
 # TYPE machmqtt_subscribe_consumer_retries_total counter
 machmqtt_subscribe_consumer_retries_total 1443
 # HELP machmqtt_unsubscriptions_total UNSUBSCRIBE packets successfully processed.
@@ -457,7 +457,7 @@ machmqtt_op_dispatch_messages_total 20064
 # HELP machmqtt_op_suspend_events_total Read-suspension EPISODES on the op queue (a connection crossing into suspended state). Pairs with machmqtt_op_suspended_conns, which is a gauge: the gauge answers how many are suspended right now and cannot distinguish rapid flapping from a sustained stall, because an episode that starts and ends between two scrapes never appears in it.
 # TYPE machmqtt_op_suspend_events_total counter
 machmqtt_op_suspend_events_total 20071
-# HELP machmqtt_op_pool_rejected_total Connections shed with QuotaExceeded because the op pool queue was full. Raise nats.op_worker_queue_size / nats.op_worker_pool_size if this fires outside overload.
+# HELP machmqtt_op_pool_rejected_total Connections shed with QuotaExceeded because the queue of the publish workers was full. Raise nats.op_worker_queue_size / nats.op_worker_pool_size if this fires outside overload.
 # TYPE machmqtt_op_pool_rejected_total counter
 machmqtt_op_pool_rejected_total 1953
 # HELP machmqtt_op_pool_queue_depth Current number of tasks queued in the op pool. Sustained near nats.op_worker_queue_size indicates pool starvation; consider raising nats.op_worker_pool_size. Updated every 15 s.
@@ -763,7 +763,7 @@ machmqtt_pool_slot_in_msgs_total{slot="1"} 942
 machmqtt_pool_slot_buffered_bytes{slot="3"} 950
 machmqtt_pool_slot_out_msgs_total{slot="3"} 951
 machmqtt_pool_slot_in_msgs_total{slot="3"} 952
-# HELP machmqtt_session_deletes_dropped_total Session delete requests dropped because the queue was full; these sessions expire via their SessionExpiryInterval.
+# HELP machmqtt_session_deletes_dropped_total Session delete requests dropped because the queue was full or their retries ran out; these sessions expire via their SessionExpiryInterval.
 # TYPE machmqtt_session_deletes_dropped_total counter
 machmqtt_session_deletes_dropped_total 1981
 # HELP machmqtt_reactor_task_queue_depth Summed pending reactor tasks across all event loops; predominantly delivery flush tasks, so a rising value signals the egress side backing up behind reads on the loop goroutines.
@@ -943,3 +943,27 @@ machmqtt_self_fence_total 30078
 # HELP machmqtt_retained_refused_total Retained messages not stored because mqtt.retain_cache_max_count or retain_cache_total_bytes is reached; the publisher of a QoS 1 or 2 one is answered 0x97.
 # TYPE machmqtt_retained_refused_total counter
 machmqtt_retained_refused_total 31149
+# HELP machmqtt_slow_op_pool_queue_depth SUBSCRIBE, UNSUBSCRIBE and re-authentication AUTH packets queued for a worker of the pool that serves them, one per waiting client. Sustained non-zero means subscription changes arrive faster than JetStream or the authorization server completes them; publishes use other workers. Updated every 15 s.
+# TYPE machmqtt_slow_op_pool_queue_depth gauge
+machmqtt_slow_op_pool_queue_depth 31151
+# HELP machmqtt_slow_op_pool_busy_workers Workers of that pool running a packet. Equal to machmqtt_slow_op_pool_workers means every further SUBSCRIBE waits. Updated every 15 s.
+# TYPE machmqtt_slow_op_pool_busy_workers gauge
+machmqtt_slow_op_pool_busy_workers 31152
+# HELP machmqtt_slow_op_pool_workers Workers in that pool: nats.op_worker_pool_size, or 8 x GOMAXPROCS when that is 0.
+# TYPE machmqtt_slow_op_pool_workers gauge
+machmqtt_slow_op_pool_workers 31153
+# HELP machmqtt_slow_op_pool_rejected_total Connections shed with QuotaExceeded because the queue of the subscription workers was full. Raise nats.op_worker_queue_size / nats.op_worker_pool_size; after a reload that raised mqtt.max_connections, restart.
+# TYPE machmqtt_slow_op_pool_rejected_total counter
+machmqtt_slow_op_pool_rejected_total 31154
+# HELP machmqtt_reauth_pool_rejected_total Connections shed with QuotaExceeded because a re-authentication found the queue of the CONNECT workers full. Raise nats.worker_pool_queue_size / nats.worker_pool_size.
+# TYPE machmqtt_reauth_pool_rejected_total counter
+machmqtt_reauth_pool_rejected_total 31155
+# HELP machmqtt_consumer_change_waits_given_up_total Consumer changes for SUBSCRIBE or UNSUBSCRIBE not made because the nats.max_consumer_changes limit had no room in time.
+# TYPE machmqtt_consumer_change_waits_given_up_total counter
+machmqtt_consumer_change_waits_given_up_total 31156
+# HELP machmqtt_consumer_deletes_untracked_total Retired consumers not tracked because too many deletes were pending; non-zero means replacing a consumer did not wait for the old one to be deleted.
+# TYPE machmqtt_consumer_deletes_untracked_total counter
+machmqtt_consumer_deletes_untracked_total 31157
+# HELP machmqtt_consumer_deletes_given_up_total Retired consumers whose delete failed 3 times; replacing a consumer no longer waits for them.
+# TYPE machmqtt_consumer_deletes_given_up_total counter
+machmqtt_consumer_deletes_given_up_total 31158
