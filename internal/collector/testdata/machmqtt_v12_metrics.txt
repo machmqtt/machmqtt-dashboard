@@ -209,7 +209,7 @@ machmqtt_retained_delivery_truncated_total 30017
 # HELP machmqtt_max_connections Configured mqtt.max_connections ceiling — the denominator for machmqtt_sockets_open, which is the count actually enforced against it. Alert on the ratio well before 1: a breach is abrupt, not gradual, and further sockets are refused with machmqtt_connections_rejected_by_reason_total{reason="max_conns"} rather than degrading. Reflects the LIVE value, so it tracks a reload. Not to be confused with machmqtt_connections_max, which is a high-water mark of established MQTT connections, not a limit.
 # TYPE machmqtt_max_connections gauge
 machmqtt_max_connections 30018
-# HELP machmqtt_retain_persist_failed_total Retained-message KV operation failures by op. put: the retained message is served from memory but is not durable (lost on restart). delete: a deleted/evicted retained message's KV entry remains and resurrects on the next restart's load.
+# HELP machmqtt_retain_persist_failed_total Retained-message KV operation failures by op. put: the retained message is served from memory but is not durable (lost on restart). delete: a deleted retained message's KV entry remains and resurrects on the next restart's load.
 # TYPE machmqtt_retain_persist_failed_total counter
 machmqtt_retain_persist_failed_total{op="put"} 2128
 machmqtt_retain_persist_failed_total{op="delete"} 2135
@@ -331,7 +331,7 @@ machmqtt_qos2_client_send_failed_total 1575
 # HELP machmqtt_qos2_sync_persist_failed_total qos2_sync_persist binding writes that failed (message NOT sent — no duplicate risk; JetStream redelivers after AckWait and the fresh path retries).
 # TYPE machmqtt_qos2_sync_persist_failed_total counter
 machmqtt_qos2_sync_persist_failed_total 1582
-# HELP machmqtt_server_publish_dropped_total Inbound QoS 1/2 PUBLISH refused for a non-transient NATS error. QoS 1 counts JetStream refusals (PUBACK 0x97); QoS 2 counts every non-transient store failure (PUBREC 0x97, or 0x80 for a JetStream refusal).
+# HELP machmqtt_server_publish_dropped_total Inbound PUBLISH not accepted for a non-transient reason. QoS 0 counts messages dropped for size, subject or retained limits; QoS 1 counts JetStream refusals (PUBACK 0x97); QoS 2 counts every non-transient store failure (PUBREC 0x97, or 0x80 for a JetStream refusal).
 # TYPE machmqtt_server_publish_dropped_total counter
 machmqtt_server_publish_dropped_total 1589
 # HELP machmqtt_messages_dead_lettered_total Poison QoS 1/2 messages moved to the dead-letter stream after repeated genuine delivery failures.
@@ -940,3 +940,6 @@ machmqtt_self_fenced 1
 # HELP machmqtt_self_fence_total Times this instance has fenced itself.
 # TYPE machmqtt_self_fence_total counter
 machmqtt_self_fence_total 30078
+# HELP machmqtt_retained_refused_total Retained messages not stored because mqtt.retain_cache_max_count or retain_cache_total_bytes is reached; the publisher of a QoS 1 or 2 one is answered 0x97.
+# TYPE machmqtt_retained_refused_total counter
+machmqtt_retained_refused_total 31149

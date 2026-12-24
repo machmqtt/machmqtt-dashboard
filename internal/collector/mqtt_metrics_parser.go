@@ -398,6 +398,8 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			default:
 				m.captureUncurated(name, line, value, help)
 			}
+		case "machmqtt_retained_refused_total":
+			m.RetainedRefused = optionalInt(value)
 		case "machmqtt_retain_persist_failed_total":
 			switch extractLabel(line, "op") {
 			case "put":

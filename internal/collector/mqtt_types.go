@@ -273,6 +273,9 @@ type MQTTMetrics struct {
 	WillPersistFailedQueueFull int64 `json:"will_persist_failed_queue_full"`
 	RetainPersistFailedPut     int64 `json:"retain_persist_failed_put"`
 	RetainPersistFailedDelete  int64 `json:"retain_persist_failed_delete"`
+	// RetainedRefused counts retained messages the broker did not store because
+	// a retained limit was reached. A pointer: an older broker does not report it.
+	RetainedRefused *int64 `json:"retained_refused,omitempty"`
 
 	// WillStaleClearAttempted / Skipped split machmqtt_will_stale_clear_total
 	// by outcome ("issued" / "skipped"): stale-will clears the broker issued on

@@ -427,6 +427,18 @@ describe('MQTTBridgeDetailPage', () => {
     expect(/critical:/.test(value.textContent ?? '')).toBe(flagged)
   })
 
+  it('shows retained_refused when the broker reports it', async () => {
+    await openMetricsTab({ retained_refused: 31149 })
+    const value = (await screen.findByText('Retained Refused: Limit')).nextElementSibling!
+    expect(value).toHaveTextContent('31.1K')
+  })
+
+  it('shows no retained_refused for a broker without it', async () => {
+    await openMetricsTab({})
+    await screen.findByText('Retain Persist Failed: Put')
+    expect(screen.queryByText('Retained Refused: Limit')).toBeNull()
+  })
+
   it.each([
     [1, 'Needed', true],
     [0, 'Not needed', false],

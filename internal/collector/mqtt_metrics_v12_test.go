@@ -1092,6 +1092,7 @@ func TestOptionalScalarsAbsentStayNil(t *testing.T) {
 		{"ReplaceOverlapDedupeOverflow", "machmqtt_replace_overlap_dedupe_overflow_total", "replace_overlap_dedupe_overflow", func(m *MQTTMetrics) *int64 { return m.ReplaceOverlapDedupeOverflow }},
 		{"ReplaceOwedUnconfirmed", "machmqtt_replace_owed_unconfirmed_total", "replace_owed_unconfirmed", func(m *MQTTMetrics) *int64 { return m.ReplaceOwedUnconfirmed }},
 		{"AuthFailRefusedNoError", `machmqtt_auth_failure_total{reason="refused_without_error"}`, "auth_fail_refused_without_error", func(m *MQTTMetrics) *int64 { return m.AuthFailRefusedNoError }},
+		{"RetainedRefused", `machmqtt_retained_refused_total`, "retained_refused", func(m *MQTTMetrics) *int64 { return m.RetainedRefused }},
 		{"RetainedLoaded", `machmqtt_retained_loaded`, "retained_loaded", func(m *MQTTMetrics) *int64 { return m.RetainedLoaded }},
 		{"JetStreamRestartNeeded", `machmqtt_jetstream_restart_needed`, "jetstream_restart_needed", func(m *MQTTMetrics) *int64 { return m.JetStreamRestartNeeded }},
 		{"SelfFenced", `machmqtt_self_fenced`, "self_fenced", func(m *MQTTMetrics) *int64 { return m.SelfFenced }},

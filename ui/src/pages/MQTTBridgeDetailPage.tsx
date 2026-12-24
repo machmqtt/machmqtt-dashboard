@@ -825,6 +825,9 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Retained Verify Failures" value={fmtNum(data.retained_verify_failures)} />
           <DI label="Retain Persist Failed: Put" value={fmtNum(data.retain_persist_failed_put)} />
           <DI label="Retain Persist Failed: Delete" value={fmtNum(data.retain_persist_failed_delete)} />
+          {data.retained_refused !== undefined && (
+            <DI label="Retained Refused: Limit" value={fmtNum(data.retained_refused)} hint="Retained messages not stored because mqtt.retain_cache_max_count or retain_cache_total_bytes was reached." />
+          )}
           <DI label="QoS 2 PUBREL Timeouts" value={fmtNum(data.qos2_await_rel_expired)} hint="Inbound QoS 2 receive slots reclaimed because PUBREL never arrived within mqtt.await_rel_timeout." />
           <DI label="QoS 2 Sync-Persist Failed" value={fmtNum(data.qos2_sync_persist_failed)} />
         </Grid>
