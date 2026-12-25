@@ -238,6 +238,11 @@ type MQTTMetrics struct {
 	// members disconnect while holding work. A pointer: a broker before v1.2.1 has
 	// no such counter, so an absent field must stay nil rather than read as 0.
 	SharedMsgsReleased *int64 `json:"shared_msgs_released,omitempty"`
+	// SharedMsgsReturned counts $share messages a member's full send window kept
+	// from being sent in time; each goes back to the group unsent. Not an anomaly,
+	// but a sustained rate means members take less than they are given. A pointer
+	// for the same reason as SharedMsgsReleased: brokers before v1.3.0 lack it.
+	SharedMsgsReturned *int64 `json:"shared_msgs_returned,omitempty"`
 	// RetainedDeliveryTruncated counts SUBSCRIBE filters whose retained matches
 	// exceeded the per-subscribe cap — the subscriber received only the cap's
 	// worth. Counter; any sustained rise means clients are silently missing

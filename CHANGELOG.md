@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Shared messages returned, from MachMQTT v1.3.0.** The bridge page shows
+  `machmqtt_shared_subscription_messages_returned_total`: shared messages given
+  back to the group unsent because a member's send window stayed full. A broker
+  that predates the counter shows "—".
 - The bridge page shows the shared group consumers, their limit and the
   subscriptions refused at it (`nats.max_shared_groups`), and Wills dropped
   because 4 of their Client Identifier, or 256 MiB of Wills, were already

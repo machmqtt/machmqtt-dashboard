@@ -407,12 +407,14 @@ describe('MQTTBridgeDetailPage', () => {
   )
 
   it.each([
-    ['reported', { shared_msgs_released: 77 }, '77'],
-    ['unreported', {}, '—'],
-  ])('renders shared messages released as a plain row, %s', async (_arm, snapshot, shown) => {
+    ['Shared Messages Released', { shared_msgs_released: 77 }, '77'],
+    ['Shared Messages Released', {}, '—'],
+    ['Shared Messages Returned', { shared_msgs_returned: 78 }, '78'],
+    ['Shared Messages Returned', {}, '—'],
+  ])('renders %s as a plain row for %o', async (label, snapshot, shown) => {
     // Not an anomaly: no warning cue and no tint, whatever the value.
     await openMetricsTab(snapshot)
-    const row = (await screen.findByText('Shared Messages Released')).parentElement!
+    const row = (await screen.findByText(label)).parentElement!
     expect(within(row).getByText(shown)).toBeInTheDocument()
     expect(within(row).queryByText(/warning:/)).toBeNull()
     expect(row.querySelector('[class*="amber"], [class*="red"]')).toBeNull()

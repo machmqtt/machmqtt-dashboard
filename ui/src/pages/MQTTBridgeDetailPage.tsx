@@ -1066,6 +1066,11 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             hint="$share/ messages a member held unacknowledged when its connection ended, released back to the group. Each reaches a member again only after nats.consumer_ack_wait. Not an anomaly; a sustained rate means members disconnect while holding work."
           />
           <DI
+            label="Shared Messages Returned"
+            value={fmtOptional(data.shared_msgs_returned)}
+            hint="$share/ messages given back to the group unsent because the member's send window stayed full, or too much was already waiting for it. Each reaches a member again only after nats.consumer_ack_wait. Not an anomaly; a sustained rate means members take messages more slowly than the group receives them."
+          />
+          <DI
             label="Legacy-Named Consumers"
             value={fmtNum(data.legacy_named_consumers)}
             hint="Durable consumers still on the pre-1.2.0 name. Should fall to zero as persistent sessions reconnect after an upgrade; a floor that never clears means those sessions are not coming back."
