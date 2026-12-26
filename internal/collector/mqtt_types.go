@@ -394,9 +394,13 @@ type MQTTMetrics struct {
 	OversizedDropped         int64 `json:"oversized_dropped"`
 	PublishOutageDisconnects int64 `json:"publish_outage_disconnects"`
 	MessagesDeadLettered     int64 `json:"messages_dead_lettered"`
-	PoisonMessagesTerminated int64 `json:"poison_messages_terminated"`
-	DeadLetterWriteFailed    int64 `json:"dead_letter_write_failed"`
-	OutboundQueueDropped     int64 `json:"outbound_queue_dropped"`
+	// HandBacksAbandoned counts ended connections whose unsent deliveries could
+	// not be returned to JetStream in time, so they arrive late and out of order.
+	// A pointer: brokers before v1.3.0 lack it, and 0 would read as healthy.
+	HandBacksAbandoned       *int64 `json:"delivery_handback_abandoned,omitempty"`
+	PoisonMessagesTerminated int64  `json:"poison_messages_terminated"`
+	DeadLetterWriteFailed    int64  `json:"dead_letter_write_failed"`
+	OutboundQueueDropped     int64  `json:"outbound_queue_dropped"`
 	// OutboundControlReserveUsed counts replies the broker had to queue from the
 	// fixed control reserve because a client's data queue was full. Non-zero means
 	// a client is draining slowly, not necessarily that it stopped: a slow but
@@ -450,8 +454,12 @@ type MQTTMetrics struct {
 	// --- Capacity & memory gauges ---
 	RetainedMessages    int64 `json:"retained_messages"`
 	InflightOutMessages int64 `json:"inflight_out_messages"`
-	SubscriptionsActive int64 `json:"subscriptions_active"`
-	OutboundBytes       int64 `json:"outbound_bytes"`
+	// PacketIDsReserved is the Packet Identifiers connected clients cannot use
+	// while an earlier QoS 2 exchange is incomplete. A pointer: brokers before
+	// v1.3.0 lack it.
+	PacketIDsReserved   *int64 `json:"packet_ids_reserved,omitempty"`
+	SubscriptionsActive int64  `json:"subscriptions_active"`
+	OutboundBytes       int64  `json:"outbound_bytes"`
 	// InboundBytes is machmqtt_bytes_received_total: cumulative application
 	// PUBLISH payload bytes received from clients.
 	InboundBytes int64 `json:"inbound_bytes"`
@@ -627,9 +635,11 @@ type MQTTMetrics struct {
 	// lease could not be read; a retry, not a loss.
 	SessionOwnerUnknownRetries *int64 `json:"session_owner_unknown_retries,omitempty"`
 	// The SessionResume* counters are resumes turned away over the durable
-	// consumer; ResumeReadFailures, by reason, those turned away because an
-	// unacknowledged message could not be read back. The session is kept in both.
+	// consumer or the Packet Identifiers its QoS 2 deliveries hold;
+	// ResumeReadFailures, by reason, those turned away because an unacknowledged
+	// message could not be read back. The session is kept in both.
 	SessionResumeConsumerUnread   *int64           `json:"session_resume_consumer_unread,omitempty"`
+	SessionResumeBindingsUnread   *int64           `json:"session_resume_bindings_unread,omitempty"`
 	SessionResumeConsumerAppeared *int64           `json:"session_resume_consumer_appeared,omitempty"`
 	SessionResumeRestoreFailed    *int64           `json:"session_resume_restore_failed,omitempty"`
 	ResumeReadFailures            map[string]int64 `json:"resume_read_failures,omitempty"`

@@ -325,7 +325,7 @@ function fmtSweepMs(v: number | null | undefined): string {
   return v + ' ms'
 }
 
-// fmtOptional renders a count a broker before v1.2.1 never reports. fmtNum would
+// fmtOptional renders a count an older broker never reports. fmtNum would
 // show that absence as 0, which on an expected-zero anomaly counter reads as healthy.
 function fmtOptional(v: number | null | undefined): string {
   return v == null ? '—' : fmtNum(v)
@@ -825,6 +825,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <DI label="Dead Lettered" value={fmtNum(data.messages_dead_lettered)} />
           <DI label="Poison Terminated" value={fmtNum(data.poison_messages_terminated)} />
           <DI label="DLQ Write Failed" value={fmtNum(data.dead_letter_write_failed)} />
+          <CounterDI label="Hand-Backs Abandoned" count={data.delivery_handback_abandoned} tone="amber" hint="Connections that ended with messages not yet sent to the client, which could not be returned to JetStream in time. Those messages arrive only after nats.consumer_ack_wait, behind newer ones." />
           <DI label="Outbound Queue Dropped" value={fmtNum(data.outbound_queue_dropped)} />
           <CounterDI
             label="Outbound Control Reserve Used"
@@ -856,6 +857,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
             hint="SUBSCRIBE filters whose retained matches exceeded the per-subscribe cap — those subscribers silently received only part of the retained state. Any sustained rise deserves a look at the cap."
           />
           <DI label="Inflight Out Messages" value={fmtNum(data.inflight_out_messages)} />
+          <DI label="Reserved Packet IDs" value={fmtOptional(data.packet_ids_reserved)} hint="Packet Identifiers connected clients cannot use because an earlier QoS 2 exchange is not complete. Can rise after a crash and falls as clients finish. If it stays high, look for the broker's WARN naming the client, written when one session holds 8,192 or more at a reconnect." />
           <DI label="Active Subscriptions" value={fmtNum(data.subscriptions_active)} />
           <DI label="Outbound Queue Bytes" value={fmtBytes(data.outbound_bytes)} />
           <DI label="Inbound Buffer Bytes" value={fmtBytes(data.inbound_bytes)} />
@@ -1057,6 +1059,7 @@ function MetricsTab({ data, tsMetrics, maxPayload }: { data: any; tsMetrics: Ret
           <CounterDI label="Discards Abandoned" count={data.session_discards_abandoned} tone="red" hint="Owed Clean Start discards given up because the store clock could not be read; those sessions can still be resumed." />
           <DI label="Owner Unknown Retries" value={fmtOptional(data.session_owner_unknown_retries)} hint="Session writes queued again because the session lease could not be read. A retry, not a loss, but the session stays unsaved while its lease cannot be read." />
           <CounterDI label="Resume Refused: Consumer Unread" count={data.session_resume_consumer_unread} tone="amber" hint="The session's durable consumer could not be read (CONNACK 0x88). The session is kept and the client retries; a steady rate is a loop." />
+          <CounterDI label="Resume Refused: Bindings Unread" count={data.session_resume_bindings_unread} tone="amber" hint="The Packet Identifiers of the session's QoS 2 deliveries could not be read (CONNACK 0x88). The session is kept and the client retries; it stops once JetStream and nats.qos2_out_stream can be read." />
           <CounterDI label="Resume Refused: Consumer Appeared" count={data.session_resume_consumer_appeared} tone="amber" hint="The durable consumer showed up after being read as gone (DISCONNECT 0x8B). The session is kept and the client retries." />
           <CounterDI label="Resume Refused: Restore Failed" count={data.session_resume_restore_failed} tone="amber" hint="A durable subscription could not be restored (DISCONNECT 0x8B). The session is kept and the client retries." />
           {labelledCounters('Resume Read Failed', data.resume_read_failures, RESUME_READ_FAILURES)}

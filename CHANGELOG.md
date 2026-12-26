@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Reserved Packet Identifiers and abandoned hand-backs, from MachMQTT
+  v1.3.0.** The bridge page shows `machmqtt_packet_ids_reserved`,
+  `machmqtt_delivery_handback_abandoned_total` and the `bindings_unread` reason of
+  refused session resumes. A broker that predates them shows "—".
 - **Shared messages returned, from MachMQTT v1.3.0.** The bridge page shows
   `machmqtt_shared_subscription_messages_returned_total`: shared messages given
   back to the group unsent because a member's send window stayed full. A broker

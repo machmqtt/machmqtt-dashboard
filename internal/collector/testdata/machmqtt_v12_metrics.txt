@@ -341,6 +341,9 @@ machmqtt_server_publish_dropped_total 1589
 # HELP machmqtt_messages_dead_lettered_total Poison QoS 1/2 messages moved to the dead-letter stream after repeated genuine delivery failures.
 # TYPE machmqtt_messages_dead_lettered_total counter
 machmqtt_messages_dead_lettered_total 1638
+# HELP machmqtt_delivery_handback_abandoned_total Ended connections whose unsent durable deliveries could not be handed back to JetStream in time. They are redelivered after AckWait, behind newer messages.
+# TYPE machmqtt_delivery_handback_abandoned_total counter
+machmqtt_delivery_handback_abandoned_total 30901
 # HELP machmqtt_poison_messages_terminated_total Poison QoS 1/2 messages terminated (Term) after exceeding poison_max_deliveries genuine failures.
 # TYPE machmqtt_poison_messages_terminated_total counter
 machmqtt_poison_messages_terminated_total 1645
@@ -416,6 +419,9 @@ machmqtt_retained_messages 1715
 # HELP machmqtt_inflight_out_messages Sum of per-client outbound in-flight message counts across all connected clients. Updated every 15 s.
 # TYPE machmqtt_inflight_out_messages gauge
 machmqtt_inflight_out_messages 1722
+# HELP machmqtt_packet_ids_reserved Sum of per-client packet identifiers kept out of use without a message in flight: of QoS 2 messages of an earlier connection whose exchange is not complete, and briefly of retained QoS 2 messages about to be sent. Updated every 15 s.
+# TYPE machmqtt_packet_ids_reserved gauge
+machmqtt_packet_ids_reserved 30902
 # HELP machmqtt_subscriptions_active Sum of per-client active MQTT subscription counts across all connected clients. Updated every 15 s.
 # TYPE machmqtt_subscriptions_active gauge
 machmqtt_subscriptions_active 1729
@@ -819,9 +825,10 @@ machmqtt_session_persist_failed_total{reason="handover_lost"} 30061
 # HELP machmqtt_session_fencing_rejected_total Dirty-session KV writes dropped because the session was fenced (deposed by a higher-epoch owner on another instance); each increment is a clobber the fence prevented, not a failure.
 # TYPE machmqtt_session_fencing_rejected_total counter
 machmqtt_session_fencing_rejected_total 1911
-# HELP machmqtt_session_resume_refused_total Session resumes turned away. consumer_unread: the session's durable consumer could not be read, CONNACK 0x88. consumer_appeared: it showed up after being read as gone, DISCONNECT 0x8B. restore_failed: a durable subscription could not be restored, DISCONNECT 0x8B. The client retries; a steady rate for one reason is a loop.
+# HELP machmqtt_session_resume_refused_total Session resumes turned away. consumer_unread: the session's durable consumer could not be read, CONNACK 0x88. bindings_unread: the Packet Identifiers its QoS 2 deliveries hold could not be read, CONNACK 0x88. consumer_appeared: it showed up after being read as gone, DISCONNECT 0x8B. restore_failed: a durable subscription could not be restored, DISCONNECT 0x8B. The client retries; a steady rate for one reason is a loop.
 # TYPE machmqtt_session_resume_refused_total counter
 machmqtt_session_resume_refused_total{reason="consumer_unread"} 30049
+machmqtt_session_resume_refused_total{reason="bindings_unread"} 30903
 machmqtt_session_resume_refused_total{reason="consumer_appeared"} 30050
 machmqtt_session_resume_refused_total{reason="restore_failed"} 30051
 # HELP machmqtt_session_resume_read_failures_total Resumes disconnected, keeping the session, because an unacknowledged message could not be read back. no_turn: no read turn came within 10 s without progress. stalled: a read did not finish in time. error: the stream refused a read.

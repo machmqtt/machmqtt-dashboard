@@ -383,9 +383,11 @@ describe('MQTTBridgeDetailPage', () => {
     ['session_discards_refused', 'Discards Refused', 'amber'],
     ['session_discards_abandoned', 'Discards Abandoned', 'red'],
     ['session_resume_consumer_unread', 'Resume Refused: Consumer Unread', 'amber'],
+    ['session_resume_bindings_unread', 'Resume Refused: Bindings Unread', 'amber'],
     ['session_resume_consumer_appeared', 'Resume Refused: Consumer Appeared', 'amber'],
     ['session_resume_restore_failed', 'Resume Refused: Restore Failed', 'amber'],
     ['retained_refused', 'Retained Refused: Limit', 'amber'],
+    ['delivery_handback_abandoned', 'Hand-Backs Abandoned', 'amber'],
   ] as const
   const TONE_CUES = { amber: /warning:/, red: /critical:/ } as const
   const TONED_ARMS = [
@@ -411,6 +413,8 @@ describe('MQTTBridgeDetailPage', () => {
     ['Shared Messages Released', {}, '—'],
     ['Shared Messages Returned', { shared_msgs_returned: 78 }, '78'],
     ['Shared Messages Returned', {}, '—'],
+    ['Reserved Packet IDs', { packet_ids_reserved: 79 }, '79'],
+    ['Reserved Packet IDs', {}, '—'],
   ])('renders %s as a plain row for %o', async (label, snapshot, shown) => {
     // Not an anomaly: no warning cue and no tint, whatever the value.
     await openMetricsTab(snapshot)

@@ -597,6 +597,8 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			m.MessagesDeadLettered = parseInt(value)
 		case "machmqtt_poison_messages_terminated_total":
 			m.PoisonMessagesTerminated = parseInt(value)
+		case "machmqtt_delivery_handback_abandoned_total":
+			m.HandBacksAbandoned = optionalInt(value)
 		case "machmqtt_dead_letter_write_failed_total":
 			m.DeadLetterWriteFailed = parseInt(value)
 		case "machmqtt_outbound_queue_dropped_total":
@@ -644,6 +646,8 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 		// --- Capacity & memory gauges ---
 		case "machmqtt_retained_messages":
 			m.RetainedMessages = parseInt(value)
+		case "machmqtt_packet_ids_reserved":
+			m.PacketIDsReserved = optionalInt(value)
 		case "machmqtt_inflight_out_messages":
 			m.InflightOutMessages = parseInt(value)
 		case "machmqtt_subscriptions_active":
@@ -835,6 +839,8 @@ func parsePrometheusMetrics(body string) *MQTTMetrics {
 			switch extractLabel(line, "reason") {
 			case "consumer_unread":
 				m.SessionResumeConsumerUnread = optionalInt(value)
+			case "bindings_unread":
+				m.SessionResumeBindingsUnread = optionalInt(value)
 			case "consumer_appeared":
 				m.SessionResumeConsumerAppeared = optionalInt(value)
 			case "restore_failed":
