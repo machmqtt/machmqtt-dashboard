@@ -56,6 +56,6 @@
   "overrides": {
     "lodash-es": "^4.18.1",
     "qs": "^6.15.3",
-    "minimatch": "^11.0.13"
+    "minimatch": "^11.0.31"
   }
 }
